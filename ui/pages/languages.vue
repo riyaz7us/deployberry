@@ -104,6 +104,7 @@
         </div>
       </div>
     </NativeDialog>
+    <NativeExecutionResultModal v-model="executionResult" title="Language Operation Status" />
   </div>
 </template>
 
@@ -112,6 +113,7 @@ useHead({ title: 'Programming Languages' })
 const snackbar = useSnackbar();
 
 const versionsState = ref({});
+const executionResult = ref(null);
 
 const languages = [
   "php", "node", "python", "golang"
@@ -198,12 +200,28 @@ async function installLanguage(version) {
       (res) => {
         loadOverview();
         fetchVersions();
-        snackbar.add({
-          type: "success",
-          text: `${language.value.label} ${version} Installed successfully`,
-        });
+        const data = res.data || {};
+        if (data.steps && data.steps.length > 0) {
+          executionResult.value = {
+            success: true,
+            message: `${language.value.label} ${version} Installed successfully`,
+            steps: data.steps
+          };
+        } else {
+          snackbar.add({
+            type: "success",
+            text: `${language.value.label} ${version} Installed successfully`,
+          });
+        }
       },
       (err) => {
+        const errRes = useNuxtApp().$axiosApi.getError(err);
+        executionResult.value = {
+          success: false,
+          message: errRes.message || `Failed To Install ${language.value.label} ${version}`,
+          error: errRes.error,
+          steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Installation Failure", error: errRes.error }] : [])
+        };
         snackbar.add({
           type: "error",
           text: `Failed To Install ${language.value.label} ${version}`,
@@ -223,12 +241,28 @@ function activateLanguage(v) {
     .$axiosApi.post(`/languages/${language.value.key}/activate`, { version: v })
     .then(
       (res) => {
-        snackbar.add({
-          type: "success",
-          text: `${language.value.label} Activated successfully`,
-        });
+        const data = res.data || {};
+        if (data.steps && data.steps.length > 0) {
+          executionResult.value = {
+            success: true,
+            message: `${language.value.label} Activated successfully`,
+            steps: data.steps
+          };
+        } else {
+          snackbar.add({
+            type: "success",
+            text: `${language.value.label} Activated successfully`,
+          });
+        }
       },
       (err) => {
+        const errRes = useNuxtApp().$axiosApi.getError(err);
+        executionResult.value = {
+          success: false,
+          message: errRes.message || `Failed To Activate ${language.value.label}`,
+          error: errRes.error,
+          steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Activation Failure", error: errRes.error }] : [])
+        };
         snackbar.add({
           type: "error",
           text: `Failed To Activate ${language.value.label}`,
@@ -255,12 +289,28 @@ function uninstallLanguage(version) {
     .$axiosApi.post(`/languages/${language.value.key}/uninstall?version=${version}`)
     .then(
       (res) => {
-        snackbar.add({
-          type: "success",
-          text: `${language.value.label} ${version} Uninstalled successfully`,
-        });
+        const data = res.data || {};
+        if (data.steps && data.steps.length > 0) {
+          executionResult.value = {
+            success: true,
+            message: `${language.value.label} ${version} Uninstalled successfully`,
+            steps: data.steps
+          };
+        } else {
+          snackbar.add({
+            type: "success",
+            text: `${language.value.label} ${version} Uninstalled successfully`,
+          });
+        }
       },
       (err) => {
+        const errRes = useNuxtApp().$axiosApi.getError(err);
+        executionResult.value = {
+          success: false,
+          message: errRes.message || `Failed To Uninstall ${language.value.label}`,
+          error: errRes.error,
+          steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Uninstall Failure", error: errRes.error }] : [])
+        };
         snackbar.add({
           type: "error",
           text: `Failed To Uninstall ${language.value.label}`,
@@ -284,12 +334,28 @@ function uninstallSystem() {
     .$axiosApi.post(`/languages/${language.value.key}/uninstallSystem`)
     .then(
       (res) => {
-        snackbar.add({
-          type: "success",
-          text: `Uninstalled successfully`,
-        });
+        const data = res.data || {};
+        if (data.steps && data.steps.length > 0) {
+          executionResult.value = {
+            success: true,
+            message: `Uninstalled successfully`,
+            steps: data.steps
+          };
+        } else {
+          snackbar.add({
+            type: "success",
+            text: `Uninstalled successfully`,
+          });
+        }
       },
       (err) => {
+        const errRes = useNuxtApp().$axiosApi.getError(err);
+        executionResult.value = {
+          success: false,
+          message: errRes.message || `Failed To Uninstall ${hardCheckResults.value.language}`,
+          error: errRes.error,
+          steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "System Uninstall Failure", error: errRes.error }] : [])
+        };
         snackbar.add({
           type: "error",
           text: `Failed To Uninstall ${hardCheckResults.value.language}`,

@@ -393,8 +393,8 @@ const launchDeployment = async () => {
     }
   } catch (err) {
     deployStatus.value = 'error';
-    const stepLogsErr = err.response?.data?.steps || [{ name: "API run", error: err.response?.data?.error || err.message || "Connection refused" }];
-    stepsLogs.value = stepLogsErr;
+    const errRes = useNuxtApp().$axiosApi.getError(err);
+    stepsLogs.value = errRes.steps.length ? errRes.steps : [{ name: "API run", error: errRes.error || errRes.message || "Connection refused" }];
   } finally {
     deploying.value = false;
   }

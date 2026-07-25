@@ -225,72 +225,7 @@
       </div>
 
       <!-- Installation Status Modal -->
-      <NativeDialog v-model="installStatus" v-if="installStatus">
-        <div class="card bg-base-100 shadow-xl border border-base-300 p-6 max-w-2xl w-full mx-4">
-          <div class="card-body">
-            <h3 class="card-title text-lg">Installation Status</h3>
-            <div :class="installStatus.success ? 'alert alert-success' : 'alert alert-error'">
-              <div class="flex items-center">
-                <Icon :name="installStatus.success ? 'mdi:check-circle' : 'mdi:close-circle'" class="w-5 h-5 mr-2" />
-                <span>
-                  {{ installStatus.success ? 'Success' : 'Failed' }}
-                </span>
-              </div>
-              <div>
-                <p class="text-sm">{{ installStatus.message }}</p>
-              </div>
-            </div>
-            
-            <!-- Installation Steps -->
-            <div v-if="installStatus.steps && installStatus.steps.length" class="mt-4">
-              <h4 class="text-sm font-medium text-base-content/80 mb-3">Installation Steps:</h4>
-              <div class="space-y-3 max-h-64 overflow-y-auto">
-                <div v-for="(step, index) in installStatus.steps" :key="index" class="border border-base-300 rounded-lg p-3 bg-base-200">
-                  <div class="flex items-start justify-between mb-2">
-                    <div class="flex items-center">
-                      <div class="badge badge-primary badge-sm mr-2">{{ step.Index + 1 }}</div>
-                      <h5 class="font-medium text-sm text-base-content">{{ step.Name }}</h5>
-                    </div>
-                    <div class="flex items-center">
-                      <Icon 
-                        v-if="step.Error" 
-                        name="mdi:alert-circle" 
-                        class="w-4 h-4 text-error" 
-                      />
-                      <Icon 
-                        v-else-if="step.Output" 
-                        name="mdi:check-circle" 
-                        class="w-4 h-4 text-success" 
-                      />
-                      <Icon 
-                        v-else 
-                        name="mdi:minus-circle" 
-                        class="w-4 h-4 text-base-content/50" 
-                      />
-                    </div>
-                  </div>
-                  
-                  <!-- Step Output -->
-                  <div v-if="step.Output" class="mt-2">
-                    <div class="text-xs font-medium text-base-content/60 mb-1">Output:</div>
-                    <div class="bg-base-100 rounded p-2 text-xs font-mono text-base-content/80 whitespace-pre-wrap">{{ step.Output }}</div>
-                  </div>
-                  
-                  <!-- Step Error -->
-                  <div v-if="step.Error" class="mt-2">
-                    <div class="text-xs font-medium text-error/60 mb-1">Error:</div>
-                    <div class="bg-error/10 border border-error/20 rounded p-2 text-xs font-mono text-error whitespace-pre-wrap">{{ step.Error }}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="card-actions justify-end mt-4">
-              <button @click="installStatus = null" class="btn btn-sm">Close</button>
-            </div>
-          </div>
-        </div>
-      </NativeDialog>
+      <NativeExecutionResultModal v-model="installStatus" title="Installation Status" />
     </div>
   </div>
 </template>
@@ -484,15 +419,18 @@ const installApplication = async () => {
     } else {
       installStatus.value = {
         success: false,
-        message: response.data.error || 'Installation failed',
+        message: response.data.message || response.data.error || 'Installation failed',
+        error: response.data.error || response.data.message,
         steps: response.data.steps || []
       };
     }
   } catch (err) {
+    const errRes = useNuxtApp().$axiosApi.getError(err);
     installStatus.value = {
       success: false,
-      message: err.response?.data?.error || err.message || 'Installation failed',
-      steps: err.response?.data?.steps || []
+      message: errRes.message || 'Installation failed',
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ Name: "Execution", Error: errRes.error }] : [])
     };
   } finally {
     installing.value = false;

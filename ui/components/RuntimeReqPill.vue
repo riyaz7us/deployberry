@@ -32,6 +32,7 @@
       <Icon v-else name="mdi:download" />
       Install
     </button>
+    <NativeExecutionResultModal v-model="executionResult" title="Requirement Installation" />
   </div>
 </template>
 
@@ -48,6 +49,7 @@ const props = defineProps({
 const emit = defineEmits(['installed'])
 
 const installing = ref(false)
+const executionResult = ref(null)
 
 const installRuntime = async () => {
   installing.value = true
@@ -62,18 +64,40 @@ const installRuntime = async () => {
     const response = await useNuxtApp().$axiosApi.post(url)
     
     if (!response.data.success) {
-      throw new Error(response.data.message || `Failed to install ${props.runtime.name}`)
+      const errData = response.data || {}
+      executionResult.value = {
+        success: false,
+        message: errData.message || `Failed to install ${props.runtime.name}`,
+        error: errData.error || errData.message,
+        steps: errData.steps || []
+      }
+      return
+    }
+
+    if (response.data.steps && response.data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `${props.runtime.name} installed successfully`,
+        steps: response.data.steps
+      }
+    } else {
+      useToaster(`${props.runtime.name} installed successfully`, "bg-green-500 text-white")
     }
     
-    useToaster(`${props.runtime.name} installed successfully`, "bg-green-500 text-white")
     emit('installed', { 
       type: isDb ? 'database' : 'runtime', 
       name: props.runtime.name,
       version: version
     })
   } catch (error) {
-    const errorMessage = error.response?.data?.message || error.message || `Failed to install ${props.runtime.name}`
-    useToaster(errorMessage, "bg-red-500 text-white")
+    const errRes = useNuxtApp().$axiosApi.getError(error);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed to install ${props.runtime.name}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Installation Failure", error: errRes.error }] : [])
+    }
+    useToaster(errRes.message || `Failed to install ${props.runtime.name}`, "bg-red-500 text-white")
   } finally {
     installing.value = false
   }

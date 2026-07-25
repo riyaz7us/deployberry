@@ -52,11 +52,19 @@ export default defineNuxtPlugin({
       }
     });
 
+    const getError = (err) => {
+      const d = err?.data || err?.response?._data || err?.response?.data || {};
+      const message = d.message || d.error || err?.message || 'An unexpected error occurred';
+      const steps = d.steps || (d.error ? [{ label: 'Execution Failure', error: d.error }] : []);
+      return { success: false, message, error: d.error || message, steps };
+    };
+
     const axiosApi = {
       get: (url, config) => baseFetch(url, { method: 'GET', ...config }).then(data => ({ data })),
       post: (url, body, config) => baseFetch(url, { method: 'POST', body, ...config }).then(data => ({ data })),
       put: (url, body, config) => baseFetch(url, { method: 'PUT', body, ...config }).then(data => ({ data })),
-      delete: (url, config) => baseFetch(url, { method: 'DELETE', ...config }).then(data => ({ data }))
+      delete: (url, config) => baseFetch(url, { method: 'DELETE', ...config }).then(data => ({ data })),
+      getError
     };
 
     const sseConnect = (url, onMessage, onError) => {

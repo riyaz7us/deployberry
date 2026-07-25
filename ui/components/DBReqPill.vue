@@ -47,6 +47,7 @@
         Install
       </button>
     </div>
+    <NativeExecutionResultModal v-model="executionResult" title="Database Installation" />
   </div>
 </template>
 
@@ -64,6 +65,7 @@ const emit = defineEmits(['installed', 'db-selected'])
 
 const installingDB = ref(false)
 const selectedDB = ref(props.database?.selected || '')
+const executionResult = ref(null)
 
 const selectedOption = computed(() => {
   if (!props.database?.options) return null
@@ -81,18 +83,40 @@ const installDatabase = async () => {
     const response = await useNuxtApp().$axiosApi.post(url)
     
     if (!response.data.success) {
-      throw new Error(response.data.message || `Failed to install ${selectedDB.value}`)
+      const errData = response.data || {}
+      executionResult.value = {
+        success: false,
+        message: errData.message || `Failed to install ${selectedDB.value}`,
+        error: errData.error || errData.message,
+        steps: errData.steps || []
+      }
+      return
     }
-    
-    useToaster(`${selectedDB.value} installed successfully`, "bg-green-500 text-white")
+
+    if (response.data.steps && response.data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `${selectedDB.value} installed successfully`,
+        steps: response.data.steps
+      }
+    } else {
+      useToaster(`${selectedDB.value} installed successfully`, "bg-green-500 text-white")
+    }
+
     emit('installed', { 
       type: 'database', 
       name: selectedDB.value,
       version: version
     })
   } catch (error) {
-    const errorMessage = error.response?.data?.message || error.message || `Failed to install ${selectedDB.value}`
-    useToaster(errorMessage, "bg-red-500 text-white")
+    const errRes = useNuxtApp().$axiosApi.getError(error);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed to install ${selectedDB.value}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Installation Failure", error: errRes.error }] : [])
+    }
+    useToaster(errRes.message || `Failed to install ${selectedDB.value}`, "bg-red-500 text-white")
   } finally {
     installingDB.value = false
   }

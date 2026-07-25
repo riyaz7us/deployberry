@@ -118,6 +118,7 @@
         </div>
       </div>
     </NativeDialog>
+    <NativeExecutionResultModal v-model="executionResult" title="Database Operation Status" />
   </div>
 </template>
 
@@ -126,6 +127,7 @@ useHead({ title: 'Database Servers' })
 const snackbar = useSnackbar()
 
 const versionsState = ref({});
+const executionResult = ref(null);
 const showPassword = ref(false);
 
 const dbServers = [
@@ -218,11 +220,27 @@ async function installDB(version) {
     .then((res) => {
       loadOverview();
       fetchVersions();
-      snackbar.add({
-        type: "success",
-        text: `${database.value.label} ${version} Installed successfully`,
-      });
+      const data = res.data || {};
+      if (data.steps && data.steps.length > 0) {
+        executionResult.value = {
+          success: true,
+          message: `${database.value.label} ${version} Installed successfully`,
+          steps: data.steps
+        };
+      } else {
+        snackbar.add({
+          type: "success",
+          text: `${database.value.label} ${version} Installed successfully`,
+        });
+      }
     },(err)=>{
+      const errRes = useNuxtApp().$axiosApi.getError(err);
+      executionResult.value = {
+        success: false,
+        message: errRes.message || `Failed To Install ${database.value.label} ${version}`,
+        error: errRes.error,
+        steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Installation Failure", error: errRes.error }] : [])
+      };
       snackbar.add({
         type: "error",
         text: `Failed To Install ${database.value.label} ${version}`,
@@ -238,11 +256,27 @@ function activateDB() {
   progressing.value = true;
   if (!database.value) return;
   useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/activate`).then((res) => {
-    snackbar.add({
-      type: "success",
-      text: `${database.value.label} Activated successfully`,
-    });
+    const data = res.data || {};
+    if (data.steps && data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `${database.value.label} Activated successfully`,
+        steps: data.steps
+      };
+    } else {
+      snackbar.add({
+        type: "success",
+        text: `${database.value.label} Activated successfully`,
+      });
+    }
   }, (err) => {
+    const errRes = useNuxtApp().$axiosApi.getError(err);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed To Activate ${database.value.label}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Activation Failure", error: errRes.error }] : [])
+    };
     snackbar.add({
       type: "error",
       text: `Failed To Activate ${database.value.label}`,
@@ -257,16 +291,31 @@ function activateDB() {
 }
 
 function deactivateDB() {
-    if (!database.value) return;
+  if (!database.value) return;
   progressing.value = true;
 
   useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/deactivate`).then((res) => {
-    snackbar.add({
-      type: "success",
-      text: `${database.value.label} Deactivated Successfully`,
-    });
-
+    const data = res.data || {};
+    if (data.steps && data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `${database.value.label} Deactivated Successfully`,
+        steps: data.steps
+      };
+    } else {
+      snackbar.add({
+        type: "success",
+        text: `${database.value.label} Deactivated Successfully`,
+      });
+    }
   }, (err) => {
+    const errRes = useNuxtApp().$axiosApi.getError(err);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed To Deactivate ${database.value.label}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Deactivation Failure", error: errRes.error }] : [])
+    };
     snackbar.add({
       type: "error",
       text: `Failed To Deactivate ${database.value.label}`,
@@ -288,11 +337,27 @@ function uninstallDB() {
   }
   progressing.value = true;
   useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/uninstall`).then((res) => {
-    snackbar.add({
-      type: "success",
-      text: `${database.value.label} Uninstalled successfully`,
-    });
+    const data = res.data || {};
+    if (data.steps && data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `${database.value.label} Uninstalled successfully`,
+        steps: data.steps
+      };
+    } else {
+      snackbar.add({
+        type: "success",
+        text: `${database.value.label} Uninstalled successfully`,
+      });
+    }
   }, (err) => {
+    const errRes = useNuxtApp().$axiosApi.getError(err);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed To Uninstall ${database.value.label}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "Uninstall Failure", error: errRes.error }] : [])
+    };
     snackbar.add({
       type: "error",
       text: `Failed To Uninstall ${database.value.label}`,
@@ -314,11 +379,27 @@ function uninstallSystem() {
   ) return;
 
   useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/uninstallSystem`).then((res) => {
-    snackbar.add({
-      type: "success",
-      text: `Unnstalled successfully`,
-    });
+    const data = res.data || {};
+    if (data.steps && data.steps.length > 0) {
+      executionResult.value = {
+        success: true,
+        message: `Uninstalled successfully`,
+        steps: data.steps
+      };
+    } else {
+      snackbar.add({
+        type: "success",
+        text: `Uninstalled successfully`,
+      });
+    }
   }, (err) => {
+    const errRes = useNuxtApp().$axiosApi.getError(err);
+    executionResult.value = {
+      success: false,
+      message: errRes.message || `Failed To Uninstall ${hardCheckResults.value.db}`,
+      error: errRes.error,
+      steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ label: "System Uninstall Failure", error: errRes.error }] : [])
+    };
     snackbar.add({
       type: "error",
       text: `Failed To Uninstall ${hardCheckResults.value.db}`,
