@@ -65,14 +65,21 @@
         </button>
       </div>
 
-      <div v-else class="p-4 bg-warning/20 border border-warning/50 rounded-md">
-        <div class="flex items-center gap-2 text-warning mb-2">
+      <div v-else class="p-4 bg-warning/20 border border-warning/50 rounded-md space-y-3">
+        <div class="flex items-center gap-2 text-warning">
           <Icon name="mdi:information-outline" size="16" />
           <span class="text-sm font-medium">Caddy Not Installed</span>
         </div>
         <p class="text-xs text-warning/60">
           Caddy web server is not installed on this system. Please install it first to manage configurations.
         </p>
+        <button @click="installCaddy"
+                :disabled="isLoading"
+                class="px-4 py-2 btn btn-primary rounded-md flex items-center gap-2">
+          <Icon v-if="isLoading && actionType === 'install'" name="mdi:loading" size="16" class="animate-spin" />
+          <Icon v-else name="mdi:download" size="16" />
+          Install Caddy
+        </button>
       </div>
     </div>
 
@@ -195,6 +202,9 @@
         </div>
       </div>
     </NativeDialog>
+
+    <!-- Execution Result Modal -->
+    <NativeExecutionResultModal v-model="executionResult" title="Caddy Installation Status" />
   </div>
 </template>
 
@@ -227,6 +237,43 @@ const showEditor = ref(false)
 const editingConfig = ref(null)
 const isLoading = ref(false)
 const actionType = ref(null)
+const executionResult = ref(null)
+
+const installCaddy = () => {
+  isLoading.value = true
+  actionType.value = 'install'
+
+  useNuxtApp()
+    .$axiosApi.post('/caddy/install')
+    .then((res) => {
+      checkCaddyStatus()
+      if (res.data.steps && res.data.steps.length > 0) {
+        executionResult.value = {
+          success: true,
+          message: 'Caddy installed successfully',
+          steps: res.data.steps
+        }
+      } else {
+        snackbar.add({
+          type: "success",
+          text: "Caddy installed successfully"
+        })
+      }
+    })
+    .catch((error) => {
+      const errRes = useNuxtApp().$axiosApi.getError(error)
+      executionResult.value = {
+        success: false,
+        message: errRes.message || 'Failed to install Caddy',
+        error: errRes.error,
+        steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ Name: "Installation", Error: errRes.error }] : [])
+      }
+    })
+    .finally(() => {
+      isLoading.value = false
+      actionType.value = null
+    })
+}
 
 // Computed status label and indicator class
 const statusLabel = computed(() => {

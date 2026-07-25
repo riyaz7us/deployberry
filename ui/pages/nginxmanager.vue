@@ -63,14 +63,21 @@
         </button>
       </div>
 
-      <div v-else class="p-4 bg-warning/20 border border-warning/50 rounded-md">
-        <div class="flex items-center gap-2 text-warning mb-2">
+      <div v-else class="p-4 bg-warning/20 border border-warning/50 rounded-md space-y-3">
+        <div class="flex items-center gap-2 text-warning">
           <Icon name="mdi:information-outline" size="16" />
           <span class="text-sm font-medium">Nginx Not Installed</span>
         </div>
         <p class="text-xs text-warning/60">
           Nginx web server is not installed on this system. Please install it first to manage configurations.
         </p>
+        <button @click="installNginx"
+                :disabled="isLoading"
+                class="px-4 py-2 btn btn-primary rounded-md flex items-center gap-2">
+          <Icon v-if="isLoading && actionType === 'install'" name="mdi:loading" size="16" class="animate-spin" />
+          <Icon v-else name="mdi:download" size="16" />
+          Install Nginx
+        </button>
       </div>
     </div>
 
@@ -199,6 +206,9 @@
         </div>
       </div>
     </NativeDialog>
+
+    <!-- Execution Result Modal -->
+    <NativeExecutionResultModal v-model="executionResult" title="Nginx Installation Status" />
   </div>
 </template>
 
@@ -217,8 +227,6 @@ useHead({
 import { ref, onMounted } from 'vue'
 import dayjs from 'dayjs'
 
-
-
 // State variables
 const configs = ref([])
 const nginxStatus = ref(null)
@@ -231,6 +239,39 @@ const showEditor = ref(false)
 const editingConfig = ref(null)
 const isLoading = ref(false)
 const actionType = ref(null)
+const executionResult = ref(null)
+
+const installNginx = () => {
+  isLoading.value = true
+  actionType.value = 'install'
+
+  useNuxtApp()
+    .$axiosApi.post('/nginx/install')
+    .then((res) => {
+      checkNginxInstalled()
+      checkNginxStatus()
+      if (res.data.steps && res.data.steps.length > 0) {
+        executionResult.value = {
+          success: true,
+          message: 'Nginx installed successfully',
+          steps: res.data.steps
+        }
+      }
+    })
+    .catch((error) => {
+      const errRes = useNuxtApp().$axiosApi.getError(error)
+      executionResult.value = {
+        success: false,
+        message: errRes.message || 'Failed to install Nginx',
+        error: errRes.error,
+        steps: errRes.steps.length ? errRes.steps : (errRes.error ? [{ Name: "Installation", Error: errRes.error }] : [])
+      }
+    })
+    .finally(() => {
+      isLoading.value = false
+      actionType.value = null
+    })
+}
 
 const loadConfigs = () => {
   useNuxtApp()

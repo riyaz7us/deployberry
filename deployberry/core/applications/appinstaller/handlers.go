@@ -313,6 +313,23 @@ func GetRequirementsHandler(c *gin.Context) {
 		})
 	}
 
+	// Check webserver (nginx / caddy) availability
+	nginxAvail := webservers.IsNginxAvailable()
+	caddyAvail := webservers.IsCaddyAvailable()
+	activeServer := ""
+	if nginxAvail {
+		activeServer = "nginx"
+	} else if caddyAvail {
+		activeServer = "caddy"
+	}
+
+	webserverReq := gin.H{
+		"available":     (nginxAvail || caddyAvail),
+		"active_server": activeServer,
+		"nginx":         nginxAvail,
+		"caddy":         caddyAvail,
+	}
+
 	// Get deployment methods if deployment is configured
 	deployment := GetDeploymentMethods(m)
 
@@ -323,6 +340,7 @@ func GetRequirementsHandler(c *gin.Context) {
 		"runtimes":   runtimeReqs,
 		"database":   databaseReq,
 		"in_memory":  inMemoryReqs,
+		"webserver":  webserverReq,
 		"variables":  m.Variables,
 		"deployment": deployment,
 	})

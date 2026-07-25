@@ -53,6 +53,12 @@
             @installed="onDatabaseInstalled"
             @db-selected="onDatabaseSelected"
           />
+
+          <!-- Web Server Requirement (Nginx / Caddy) -->
+          <WebserverReqPill
+            :webserver="requirements.webserver"
+            @installed="onWebserverInstalled"
+          />
         </div>
 
         <!-- Action Buttons -->
@@ -270,7 +276,8 @@ const allRequirementsMet = computed(() => {
   const databaseMet = !requirements.value.database || 
     (requirements.value.database.selected && 
      requirements.value.database.options?.some(opt => opt.name === requirements.value.database.selected && opt.available));
-  return runtimesMet && inMemoryMet && databaseMet;
+  const webserverMet = !requirements.value.webserver || requirements.value.webserver.available;
+  return runtimesMet && inMemoryMet && databaseMet && webserverMet;
 });
 
 onMounted(() => {
@@ -381,6 +388,18 @@ const onDatabaseSelected = (dbName) => {
   // Update the database selection
   if (requirements.value.database) {
     requirements.value.database.selected = dbName;
+  }
+};
+
+const onWebserverInstalled = async (data) => {
+  try {
+    // Refresh requirements after installation
+    await loadRequirements();
+    
+    // Show success message
+    useToaster(`${data.name.toUpperCase()} installed successfully`, "bg-green-500 text-white");
+  } catch (err) {
+    useToaster(`Failed to install ${data.name}`, "bg-red-500 text-white");
   }
 };
 
