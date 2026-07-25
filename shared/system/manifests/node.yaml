@@ -14,7 +14,7 @@ install:
     - label: "Install NVM (Node Version Manager)"
       type: cmd
       command: bash
-      args: ["-c", "curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | NVM_DIR=/opt/nvm bash"]
+      args: ["-c", "mkdir -p /opt/nvm && curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | NVM_DIR=/opt/nvm bash"]
     - label: "Register NVM paths in globals environment file"
       type: file_append
       file: "{{.EnvPath}}"
