@@ -49,9 +49,28 @@ func RunInstall(m *manifest.Manifest, vars map[string]string) ([]StepResult, err
 	if m.Deploy.Default != "" || m.Deploy.Git != nil || m.Deploy.Upload || m.Deploy.Manual {
 		deployStart := time.Now()
 		selectedMethod := vars["DEPLOYMENT_METHOD"]
-		if err := RunDeployment(m, vars, selectedMethod); err != nil {
+		if selectedMethod == "" {
+			selectedMethod = m.Deploy.Default
+		}
+		if selectedMethod == "git" {
+			if _, err := exec.LookPath("git"); err != nil {
+				log.Printf("[executor] 'git' not found in PATH. Auto-installing git package...")
+				if pkgErr := InstallSystemPackages([]manifest.SystemPackage{{Name: "git", Apt: "git", Dnf: "git"}}); pkgErr != nil {
+					log.Printf("[executor] Auto-install git failed: %v", pkgErr)
+				}
+			}
+		}
+
+		err := RunDeployment(m, vars, selectedMethod)
+		results = append(results, StepResult{
+			Index:  len(results),
+			Name:   fmt.Sprintf("Deployment (%s)", selectedMethod),
+			Output: fmt.Sprintf("Deployed via %s", selectedMethod),
+			Error:  err,
+		})
+		if err != nil {
 			log.Printf("[executor] Stage 3/6 (Deploy) failed after %v: %v", time.Since(deployStart), err)
-			return nil, fmt.Errorf("deployment failed: %w", err)
+			return results, fmt.Errorf("deployment failed: %w", err)
 		}
 		// Ensure the app directory and all deployed files are owned by the restricted app user
 		appPath := vars["APP_PATH"]
@@ -291,7 +310,6 @@ func AcquireTools(tools []manifest.Tool) error {
 // ─────────────────────────────────────────
 // UTILITIES
 // ─────────────────────────────────────────
-
 
 // ExecWithSubstitute handles variable substitution and runs the shell command.
 func ExecWithSubstitute(cmdStr string, vars map[string]string) (string, error) {
