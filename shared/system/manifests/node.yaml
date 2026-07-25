@@ -10,6 +10,10 @@ versions:
   - "16"
   - "14"
 install:
+  packages:
+    - name: libatomic
+      apt: libatomic1
+      dnf: libatomic
   steps:
     - label: "Install NVM (Node Version Manager)"
       type: cmd
