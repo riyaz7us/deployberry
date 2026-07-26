@@ -471,9 +471,11 @@ func InstallHandler(c *gin.Context) {
 		}
 	}
 
-	// Merge user-provided variables (overriding defaults)
+	// Merge user-provided variables (overriding defaults only if non-empty)
 	for k, v := range req.Vars {
-		baseVars[k] = v
+		if strings.TrimSpace(v) != "" {
+			baseVars[k] = v
+		}
 	}
 
 	// Add deployment configurations

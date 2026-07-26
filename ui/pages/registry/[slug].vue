@@ -138,12 +138,12 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div v-for="(variable, index) in requirements.variables" :key="index" class="w-full">
                 <NativeTextField
-                  v-model="installForm.vars[variable.Key || variable.key]"
-                  :label="variable.Prompt || variable.prompt"
-                  :type="(variable.Secret || variable.secret) ? 'password' : 'text'"
-                  :required="variable.Required || variable.required"
-                  :placeholder="(variable.Default || variable.default) || ''"
-                  :hint="(variable.Default || variable.default) ? `Default: ${variable.Default || variable.default}` : ''"
+                  v-model="installForm.vars[variable.key]"
+                  :label="variable.prompt"
+                  :type="variable.secret ? 'password' : 'text'"
+                  :required="variable.required && !variable.default"
+                  :placeholder="variable.default || ''"
+                  :hint="variable.default ? `Default: ${variable.default}` : ''"
                 />
               </div>
             </div>
@@ -314,6 +314,17 @@ const loadRequirements = async () => {
     // Set default values
     installForm.value.appName = requirements.value.app || slug;
     installForm.value.domain = `${slug}.localhost`;
+
+    // Auto pre-populate variables default values
+    if (requirements.value.variables && Array.isArray(requirements.value.variables)) {
+      requirements.value.variables.forEach(v => {
+        if (v.key && v.default !== undefined && v.default !== null && v.default !== '') {
+          if (!installForm.value.vars[v.key]) {
+            installForm.value.vars[v.key] = String(v.default);
+          }
+        }
+      });
+    }
 
   } catch (err) {
     error.value = err.response?.data?.error || err.message || 'Failed to load application details';

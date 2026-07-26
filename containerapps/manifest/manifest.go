@@ -23,14 +23,14 @@ type Manifest struct {
 }
 
 type Variable struct {
-	Key      string   `yaml:"key"`
-	Prompt   string   `yaml:"prompt"`
-	Default  string   `yaml:"default"`
-	Required bool     `yaml:"required"`
-	Secret   bool     `yaml:"secret"`
-	Options  []string `yaml:"options,omitempty"`
-	Type     string   `yaml:"type,omitempty"`   // text, number, select
-	Helper   string   `yaml:"helper,omitempty"` // Help text for UI
+	Key      string   `yaml:"key" json:"key"`
+	Prompt   string   `yaml:"prompt" json:"prompt"`
+	Default  string   `yaml:"default" json:"default"`
+	Required bool     `yaml:"required" json:"required"`
+	Secret   bool     `yaml:"secret" json:"secret"`
+	Options  []string `yaml:"options,omitempty" json:"options,omitempty"`
+	Type     string   `yaml:"type,omitempty" json:"type,omitempty"`     // text, number, select
+	Helper   string   `yaml:"helper,omitempty" json:"helper,omitempty"` // Help text for UI
 }
 
 type Step struct {
