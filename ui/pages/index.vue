@@ -176,8 +176,8 @@ const intv = ref(null);
 let statsConnection = null;
 
 const maxPoints = 20;
-const cpuHistory = ref(Array(maxPoints).fill(0));
-const ramHistory = ref(Array(maxPoints).fill(0));
+let cpuHistory = Array(maxPoints).fill(0);
+let ramHistory = Array(maxPoints).fill(0);
 
 const cpuChartRef = ref(null);
 const ramChartRef = ref(null);
@@ -212,13 +212,13 @@ onMounted(async () => {
 
     if (cpuChartRef.value) {
       cpuChart = new LineChart(cpuChartRef.value, {
-        series: [cpuHistory.value]
+        series: [cpuHistory]
       }, options);
     }
 
     if (ramChartRef.value) {
       ramChart = new LineChart(ramChartRef.value, {
-        series: [ramHistory.value]
+        series: [ramHistory]
       }, options);
     }
   } catch (err) {
@@ -243,17 +243,17 @@ function getStats() {
         const cpuVal = typeof data.cpu === 'number' ? data.cpu : 0;
         const memVal = typeof data.memory === 'number' ? data.memory : 0;
 
-        cpuHistory.value.push(cpuVal);
-        if (cpuHistory.value.length > maxPoints) cpuHistory.value.shift();
+        cpuHistory.push(cpuVal);
+        if (cpuHistory.length > maxPoints) cpuHistory.shift();
 
-        ramHistory.value.push(memVal);
-        if (ramHistory.value.length > maxPoints) ramHistory.value.shift();
+        ramHistory.push(memVal);
+        if (ramHistory.length > maxPoints) ramHistory.shift();
 
         if (cpuChart) {
-          cpuChart.update({ series: [cpuHistory.value] });
+          cpuChart.update({ series: [cpuHistory] });
         }
         if (ramChart) {
-          ramChart.update({ series: [ramHistory.value] });
+          ramChart.update({ series: [ramHistory] });
         }
       } catch (e) {
         console.error("Error parsing stats data:", e);

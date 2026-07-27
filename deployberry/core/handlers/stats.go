@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"time"
 
@@ -28,18 +27,14 @@ func CheckResourceUsage(c *gin.Context) {
 
 		stats := sysinfo.GetResourceUsage()
 
-		jsonData, err := json.Marshal(stats)
-		if err != nil {
-			return false // Stop streaming if marshalling fails
+		if _, err := w.Write([]byte("data: ")); err != nil {
+			return false
 		}
-
-		// SSE requires the format: "data: <your-message>\n\n"
-		message := fmt.Sprintf("data: %v\n\n", string(jsonData))
-
-		fmt.Println("[SSE] Sending stats event...")
-		if _, err := w.Write([]byte(message)); err != nil {
-			fmt.Printf("[SSE] Connection closed/broken: %v\n", err)
-			return false // Stop streaming if connection is broken
+		if err := json.NewEncoder(w).Encode(stats); err != nil {
+			return false
+		}
+		if _, err := w.Write([]byte("\n")); err != nil {
+			return false
 		}
 		return true // Continue streaming
 	})

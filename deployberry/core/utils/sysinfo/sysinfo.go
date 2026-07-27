@@ -2,10 +2,10 @@ package sysinfo
 
 import (
 	"bufio"
+	"bytes"
 	"os"
 	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 )
@@ -15,6 +15,15 @@ var (
 	prevTotalTime uint64
 	prevCPUsMu    sync.Mutex
 )
+
+type ResourceStats struct {
+	CPU         float64 `json:"cpu"`
+	CPUCores    int     `json:"cpu_cores"`
+	Memory      float64 `json:"memory"`
+	TotalMemory uint64  `json:"total_memory"`
+	DiskUsage   float64 `json:"disk_usage"`
+	DiskTotal   uint64  `json:"disk_total"`
+}
 
 func getCPUStats() (float64, int) {
 	coresCount := runtime.NumCPU()
@@ -30,27 +39,27 @@ func getCPUStats() (float64, int) {
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
+		fields := bytes.Fields(scanner.Bytes())
 		if len(fields) < 5 {
 			continue
 		}
-		if fields[0] == "cpu" {
+		if bytes.Equal(fields[0], []byte("cpu")) {
 			var user, nice, system, idle, iowait, irq, softirq, steal uint64
-			user, _ = strconv.ParseUint(fields[1], 10, 64)
-			nice, _ = strconv.ParseUint(fields[2], 10, 64)
-			system, _ = strconv.ParseUint(fields[3], 10, 64)
-			idle, _ = strconv.ParseUint(fields[4], 10, 64)
+			user, _ = strconv.ParseUint(string(fields[1]), 10, 64)
+			nice, _ = strconv.ParseUint(string(fields[2]), 10, 64)
+			system, _ = strconv.ParseUint(string(fields[3]), 10, 64)
+			idle, _ = strconv.ParseUint(string(fields[4]), 10, 64)
 			if len(fields) > 5 {
-				iowait, _ = strconv.ParseUint(fields[5], 10, 64)
+				iowait, _ = strconv.ParseUint(string(fields[5]), 10, 64)
 			}
 			if len(fields) > 6 {
-				irq, _ = strconv.ParseUint(fields[6], 10, 64)
+				irq, _ = strconv.ParseUint(string(fields[6]), 10, 64)
 			}
 			if len(fields) > 7 {
-				softirq, _ = strconv.ParseUint(fields[7], 10, 64)
+				softirq, _ = strconv.ParseUint(string(fields[7]), 10, 64)
 			}
 			if len(fields) > 8 {
-				steal, _ = strconv.ParseUint(fields[8], 10, 64)
+				steal, _ = strconv.ParseUint(string(fields[8]), 10, 64)
 			}
 
 			totalBusy = user + nice + system + irq + softirq + steal
@@ -106,29 +115,28 @@ func getMemoryStats() (float64, uint64) {
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
+		fields := bytes.Fields(scanner.Bytes())
 		if len(fields) < 2 {
 			continue
 		}
-		key := strings.TrimSuffix(fields[0], ":")
-		val, err := strconv.ParseUint(fields[1], 10, 64)
+		key := bytes.TrimSuffix(fields[0], []byte(":"))
+		val, err := strconv.ParseUint(string(fields[1]), 10, 64)
 		if err != nil {
 			continue
 		}
 
-		switch key {
-		case "MemTotal":
+		if bytes.Equal(key, []byte("MemTotal")) {
 			memTotal = val
-		case "MemAvailable":
+		} else if bytes.Equal(key, []byte("MemAvailable")) {
 			memAvailable = val
 			hasAvailable = true
-		case "MemFree":
+		} else if bytes.Equal(key, []byte("MemFree")) {
 			memFree = val
-		case "Buffers":
+		} else if bytes.Equal(key, []byte("Buffers")) {
 			buffers = val
-		case "Cached":
+		} else if bytes.Equal(key, []byte("Cached")) {
 			cached = val
-		case "SReclaimable":
+		} else if bytes.Equal(key, []byte("SReclaimable")) {
 			sReclaimable = val
 		}
 	}
@@ -185,17 +193,17 @@ func getDiskStats() (float64, uint64) {
 	return usedPercent, totalGB
 }
 
-func GetResourceUsage() map[string]interface{} {
+func GetResourceUsage() ResourceStats {
 	cpuPercent, cpuCores := getCPUStats()
 	usedMem, totalMem := getMemoryStats()
 	usedDisk, totalDisk := getDiskStats()
 
-	return map[string]interface{}{
-		"memory":       usedMem,
-		"total_memory": totalMem,
-		"cpu":          cpuPercent,
-		"cpu_cores":    cpuCores,
-		"disk_usage":   usedDisk,
-		"disk_total":   totalDisk,
+	return ResourceStats{
+		CPU:         cpuPercent,
+		CPUCores:    cpuCores,
+		Memory:      usedMem,
+		TotalMemory: totalMem,
+		DiskUsage:   usedDisk,
+		DiskTotal:   totalDisk,
 	}
 }
