@@ -34,18 +34,12 @@
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center">
               <Icon name="mdi:cpu-64-bit" size="16" class="mr-1" />
-              <span class="text-sm font-medium">CPU Average</span>
+              <span class="text-sm font-medium">CPU Usage</span>
             </div>
-            <span class="text-xs text-base-content/70">{{ (averageCpu || 0).toFixed(1) }}%</span>
+            <span class="text-xs text-base-content/70">{{ (stats.cpu || 0).toFixed(1) }}%</span>
           </div>
-          <!-- CPU Core Grid -->
-          <div class="grid grid-cols-4 gap-1">
-            <div v-for="(usage, index) in stats.cpu" :key="index"
-              class="min-h-6 rounded-xl flex items-center justify-center text-[10px] font-bold transition-all duration-300"
-              :class="getCpuCoreClass(usage)" :title="`Core ${index + 1}: ${(usage || 0).toFixed(1)}%`">
-              {{ index + 1 }}
-            </div>
-          </div>
+          <!-- CPU Live Chartist Chart -->
+          <div ref="cpuChartRef" class="ct-chart cpu-chart h-16 w-full mt-1"></div>
         </div>
 
         <!-- Memory Usage -->
@@ -58,11 +52,8 @@
               </div>
             </div>
           </div>
-          <!-- Memory Progress Bar -->
-          <div class="w-full rounded-full min-h-1 bg-black overflow-hidden">
-            <div class="h-full transition-all min-h-1 duration-500 rounded-full"
-              :style="{ width: '100%', background: getUsageBackground(stats.memory) }"></div>
-          </div>
+          <!-- Memory Live Chartist Chart -->
+          <div ref="ramChartRef" class="ct-chart ram-chart h-16 w-full mt-1"></div>
         </div>
 
         <!-- Disk Usage -->
@@ -96,7 +87,7 @@
 
             <!-- CPU -->
             <div class="text-center p-1 rounded-lg bg-base-200/30 hover:bg-base-200/50 transition-all">
-              <div class="text-4xl font-bold text-content-base">{{ stats.cpu.length }}</div>
+              <div class="text-4xl font-bold text-content-base">{{ stats.cpu_cores || 1 }}</div>
               <div class="text-[10px] font-medium text-base-content/60">CPU CORES</div>
             </div>
 
@@ -173,16 +164,67 @@ const favourites = [
   },
 ];
 
-const stats = ref(null);
+const stats = ref({
+  cpu: 0,
+  memory: 0,
+  disk_usage: 0,
+  total_memory: 0,
+  cpu_cores: 1,
+  disk_total: 0
+});
 const intv = ref(null);
 let statsConnection = null;
 
-const averageCpu = computed(() => {
-  if (!stats.value?.cpu) return 0;
-  return stats.value.cpu.reduce((a, b) => a + b, 0) / stats.value.cpu.length;
-});
+const maxPoints = 20;
+const cpuHistory = ref(Array(maxPoints).fill(0));
+const ramHistory = ref(Array(maxPoints).fill(0));
 
-onMounted(() => {
+const cpuChartRef = ref(null);
+const ramChartRef = ref(null);
+let cpuChart = null;
+let ramChart = null;
+
+onMounted(async () => {
+  try {
+    const { LineChart, Interpolation } = await import('chartist');
+
+    const options = {
+      low: 0,
+      high: 100,
+      showArea: true,
+      showPoint: false,
+      fullWidth: true,
+      chartPadding: { top: 4, right: 0, bottom: 0, left: 0 },
+      axisX: {
+        showGrid: false,
+        showLabel: false,
+        offset: 0
+      },
+      axisY: {
+        showGrid: true,
+        showLabel: false,
+        offset: 0
+      },
+      lineSmooth: Interpolation.cardinal({
+        tension: 0.2
+      })
+    };
+
+    if (cpuChartRef.value) {
+      cpuChart = new LineChart(cpuChartRef.value, {
+        series: [cpuHistory.value]
+      }, options);
+    }
+
+    if (ramChartRef.value) {
+      ramChart = new LineChart(ramChartRef.value, {
+        series: [ramHistory.value]
+      }, options);
+    }
+  } catch (err) {
+    console.error("Failed to initialize Chartist charts:", err);
+  }
+
   getStats();
 });
 
@@ -195,7 +237,24 @@ function getStats() {
     "stats",
     (dataStr) => {
       try {
-        stats.value = JSON.parse(dataStr);
+        const data = JSON.parse(dataStr);
+        stats.value = data;
+
+        const cpuVal = typeof data.cpu === 'number' ? data.cpu : 0;
+        const memVal = typeof data.memory === 'number' ? data.memory : 0;
+
+        cpuHistory.value.push(cpuVal);
+        if (cpuHistory.value.length > maxPoints) cpuHistory.value.shift();
+
+        ramHistory.value.push(memVal);
+        if (ramHistory.value.length > maxPoints) ramHistory.value.shift();
+
+        if (cpuChart) {
+          cpuChart.update({ series: [cpuHistory.value] });
+        }
+        if (ramChart) {
+          ramChart.update({ series: [ramHistory.value] });
+        }
       } catch (e) {
         console.error("Error parsing stats data:", e);
       }
@@ -206,13 +265,6 @@ function getStats() {
   );
 }
 
-function getCpuCoreClass(usage) {
-  if (usage > 80) return "bg-red-500 ";
-  if (usage > 60) return "bg-orange-400";
-  if (usage > 40) return "bg-yellow-400 text-black";
-  if (usage < 20) return "bg-emerald-400 text-black";
-  return "bg-purple-500";
-}
 function getUsageBackground(usage) {
   let color = "#00ff00";
   if (usage > 50) {
@@ -232,6 +284,45 @@ onBeforeUnmount(() => {
   if (statsConnection) {
     statsConnection.close();
   }
+  if (cpuChart) {
+    cpuChart.detach();
+  }
+  if (ramChart) {
+    ramChart.detach();
+  }
   clearInterval(intv.value);
 });
 </script>
+
+<style>
+@import 'chartist/dist/index.css';
+
+/* CPU Chart Styling */
+.cpu-chart .ct-series-a .ct-line {
+  stroke: #3b82f6;
+  stroke-width: 2px;
+}
+.cpu-chart .ct-series-a .ct-area {
+  fill: #3b82f6;
+  fill-opacity: 0.2;
+}
+
+/* RAM Chart Styling */
+.ram-chart .ct-series-a .ct-area {
+  fill: #a855f7;
+  fill-opacity: 0.2;
+}
+.ram-chart .ct-series-a .ct-line {
+  stroke: #a855f7;
+  stroke-width: 2px;
+}
+
+.ct-chart {
+  overflow: hidden;
+}
+
+.ct-grid {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 3px;
+}
+</style>

@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"shared/globals"
 	"shared/shell"
 
@@ -16,6 +17,14 @@ var authMiddleware gin.HandlerFunc
 var initCallback func()
 
 func main() {
+	// Tune GC percent threshold
+	debug.SetGCPercent(50)
+
+	// Disable Gin logging/debug statements in production
+	if !globals.IsDevelopment() {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
 	if len(os.Args) > 1 {
 		command := os.Args[1]
 		if !globals.IsDevelopment() && os.Getuid() != 0 {

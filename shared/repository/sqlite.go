@@ -179,13 +179,20 @@ func initDB() error {
 
 	// Connect to SQLite database with GORM using pure Go driver (modernc.org/sqlite)
 	db, err = gorm.Open(sqlite.Dialector{
-		DSN:        globals.DB_PATH + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-64000)&_pragma=temp_store(memory)&_pragma=busy_timeout(5000)",
+		DSN:        globals.DB_PATH + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-4000)&_pragma=temp_store(memory)&_pragma=busy_timeout(5000)",
 		DriverName: "sqlite",
 	}, &gorm.Config{
 		Logger: gormLogger,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	// Configure GORM database connection pooling limits
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxIdleConns(2)
+		sqlDB.SetMaxOpenConns(5)
+		sqlDB.SetConnMaxLifetime(time.Hour)
 	}
 
 	// Auto-migrate all models
