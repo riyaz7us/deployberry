@@ -78,7 +78,13 @@ export default defineNuxtConfig({
     "@pinia/nuxt", //"@vite-pwa/nuxt",
     "@nuxt/icon",
   ],
-
+  googleFonts: {
+    families: {
+      "Open Sans": [300, 400, 500, 600, 700, 800],
+    },
+    subsets: ["latin"],
+    display: "swap",
+  },
   compatibilityDate: "2024-11-04",
   vite: {
     plugins: [tailwindcss()],
