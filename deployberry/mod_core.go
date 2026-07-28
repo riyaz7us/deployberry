@@ -14,6 +14,7 @@ import (
 	corecron "deployberry/core/cronmanager"
 	"deployberry/core/databases"
 	"deployberry/core/files"
+	"deployberry/core/firewall"
 	"deployberry/core/handlers"
 	"deployberry/core/languages"
 	"deployberry/core/middleware"
@@ -47,6 +48,7 @@ func init() {
 		languages.RegisterRoutes(api)
 		databases.RegisterRoutes(api)
 		appinstaller.RegisterRoutes(api)
+		firewall.RegisterRoutes(api)
 
 		// Static UI file server
 		subFS, err := fs.Sub(ui.Assets, "dist")

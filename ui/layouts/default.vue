@@ -15,7 +15,8 @@
         </button>
         <Icon name="mdi:palette" @click="changeColor()"
           class="text-2xl cursor-pointer text-primary hover:scale-110 transition-transform" />
-        <Icon name="mdi:power" class="text-2xl cursor-pointer hover:scale-110 transition-transform text-error" @click="useNuxtApp().$logout()" />
+        <Icon name="mdi:power" class="text-2xl cursor-pointer hover:scale-110 transition-transform text-error"
+          @click="useNuxtApp().$logout()" />
       </div>
     </header>
     <NuxtSnackbar />
@@ -85,6 +86,7 @@ const navLinks = [
   { name: "Process Manager", url: "/pm2", icon: "skill-icons:nodejs-dark" },
   { name: "Languages", url: "/languages", icon: "mdi:code-block-braces" },
   { name: "Databases", url: "/databases", icon: "mdi:database" },
+  { name: "Firewall", url: "/firewall", icon: "mdi:wall-fire" },
 ];
 const navdrawer = ref(false);
 const nextColor = ref(0);
