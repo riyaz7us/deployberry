@@ -36,22 +36,14 @@ echo "Running DeployBerry system installer..."
 # Clean up installer temp binary
 rm -f "$TEMP_BIN"
 
-echo "--------------------------------------"
-echo "Creating Administrator Account"
-echo "--------------------------------------"
-read -p "Enter admin username: " admin_user
-read -s -p "Enter admin password: " admin_pass
-echo
-
-if [ -z "$admin_user" ] || [ -z "$admin_pass" ]; then
-  echo "Error: Username and password cannot be empty. Admin registration skipped."
-  echo "You can register later by running: sudo deployberry register <username> <password>"
-else
-  deployberry register "$admin_user" "$admin_pass"
-fi
-
 echo
 echo "======================================"
 echo "Setup Complete!"
-echo "DeployBerry is now running on http://your-server-ip:7717"
+echo "======================================"
+echo "Next Step: Register an Administrator Account"
+echo "Run the following command to register your admin user:"
+echo "  sudo deployberry register <username> <password>"
+echo
+echo "After registration, DeployBerry will run as an agent for your managed hosting provider."
+echo "Access your panel on: http://your-server-ip:7717"
 echo "======================================"

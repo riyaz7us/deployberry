@@ -30,7 +30,7 @@ This script will automatically:
 1. Set up the panel directories and isolated environment.
 2. Install the `deployberry` executable.
 3. Register the systemd service to keep the panel running in the background.
-4. Prompt you to register your admin user.
+4. Instruct you to register your admin account using `deployberry register`.
 
 ---
 
@@ -52,8 +52,13 @@ Once installed, you can use the `deployberry` CLI command in your terminal to ma
 
 ## 🛠️ Usage
 
-### Logging In
-Once the installation script runs successfully, access your panel at:
+### Registering Admin & Logging In
+Once the installation script completes, register your administrator user:
+```bash
+sudo deployberry register admin mypassword
+```
+
+After registration, DeployBerry will run as an agent for your managed hosting provider. Access your panel at:
 `http://your-server-ip:7717`
 
 ### Hosting Applications & Websites
