@@ -1,4 +1,4 @@
-//go:build !containerapps_only
+//go:build !containerapps_only && linux
 
 package main
 
@@ -63,9 +63,9 @@ func init() {
 				c.JSON(http.StatusNotFound, gin.H{"error": "API route not found"})
 				return
 			}
-			
+
 			cleanPath := strings.TrimPrefix(path.Clean(reqPath), "/")
-			
+
 			// 1. SSG/Nuxt route match (e.g. /login -> login/index.html)
 			// This also perfectly handles the root "/" request (cleanPath="") -> "index.html"
 			if data, err := fs.ReadFile(subFS, path.Join(cleanPath, "index.html")); err == nil {
@@ -79,7 +79,7 @@ func init() {
 				fileServer.ServeHTTP(c.Writer, c.Request)
 				return
 			}
-			
+
 			// 3. SPA dynamic route fallback (serve root index.html)
 			data, _ := fs.ReadFile(subFS, "index.html")
 			c.Data(http.StatusOK, "text/html; charset=utf-8", data)
