@@ -42,6 +42,7 @@ Once installed, you can use the `deployberry` CLI command in your terminal to ma
 | :--- | :--- | :--- |
 | `install` | Sets up system paths, directories, and background services. | `sudo deployberry install` |
 | `register` | Registers a new panel administrator account. | `sudo deployberry register admin mypassword` |
+| `register-agent` | Registers DeployBerry as a managed hosting agent with an Orchestrator. | `sudo deployberry register-agent --hook-endpoint=https://api.provider.com/v1/agent/register --temp-key=KEY` |
 | `status` | Checks if the background panel service is active. | `deployberry status` |
 | `start` / `stop` / `restart` | Restarts, starts, or stops the panel daemon. | `sudo deployberry restart` |
 | `logs` | Streams the real-time runtime log output of the panel. | `deployberry logs` |
@@ -57,9 +58,9 @@ Once the installation script completes, register your administrator user:
 ```bash
 sudo deployberry register admin mypassword
 ```
+Access your panel at `http://your-server-ip:7717`.
 
-After registration, DeployBerry will run as an agent for your managed hosting provider. Access your panel at:
-`http://your-server-ip:7717`
+> 💡 **Cloud Providers & Orchestrator Mode:** If you are integrating DeployBerry into a managed hosting environment or cloud orchestration platform, refer to the [developer.md](developer.md#%EF%B8%8F-orchestrator-mode-agent-auto-registration) documentation for cloud-init and first-boot agent auto-registration instructions.
 
 ### Hosting Applications & Websites
 1. Head over to the **Registry** page to pick from pre-packaged templates (WordPress, Node, static sites).

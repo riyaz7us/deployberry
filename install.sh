@@ -36,14 +36,23 @@ echo "Running DeployBerry system installer..."
 # Clean up installer temp binary
 rm -f "$TEMP_BIN"
 
+# Auto-register agent if environment variables are supplied
+if [ -n "$DEPLOYBERRY_HOOK_ENDPOINT" ] && [ -n "$DEPLOYBERRY_TEMP_KEY" ]; then
+  echo
+  echo "Attempting agent auto-registration with orchestrator..."
+  deployberry register-agent --hook-endpoint="$DEPLOYBERRY_HOOK_ENDPOINT" --temp-key="$DEPLOYBERRY_TEMP_KEY" ${DEPLOYBERRY_WHITELIST_IP:+--whitelist-ip="$DEPLOYBERRY_WHITELIST_IP"}
+fi
+
 echo
 echo "======================================"
 echo "Setup Complete!"
 echo "======================================"
-echo "Next Step: Register an Administrator Account"
+echo "Next Step: Register an Administrator Account (or Agent)"
 echo "Run the following command to register your admin user:"
 echo "  sudo deployberry register <username> <password>"
 echo
-echo "After registration, DeployBerry will run as an agent for your managed hosting provider."
+echo "Or for managed hosting auto-registration:"
+echo "  sudo deployberry register-agent --hook-endpoint=<URL> --temp-key=<KEY> [--whitelist-ip=<IP>]"
+echo
 echo "Access your panel on: http://your-server-ip:7717"
 echo "======================================"
