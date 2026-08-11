@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"runtime/debug"
 	"shared/globals"
 	"shared/shell"
+	"shared/webservers"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -29,6 +31,14 @@ func main() {
 		command := os.Args[1]
 		if !globals.IsDevelopment() && os.Getuid() != 0 {
 			log.Fatal("This program must be run as root")
+		}
+		if command == "install-caddy" {
+			fmt.Println("Installing Caddy...")
+			if _, err := webservers.InstallWebserverInternal("caddy"); err != nil {
+				log.Fatalf("Failed to install caddy: %v", err)
+			}
+			fmt.Println("Caddy installed successfully.")
+			return
 		}
 		shell.HandleCommand(command)
 		return

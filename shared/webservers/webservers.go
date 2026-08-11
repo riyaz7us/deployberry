@@ -106,18 +106,17 @@ func SaveWebConfig(cfg WebConfig) error {
 
 // --- Gin Handlers ---
 
-func InstallWebserver(c *gin.Context, serverName string) {
+// InstallWebserverInternal runs the installation without a gin context
+func InstallWebserverInternal(serverName string) ([]installer.SystemStepResult, error) {
 	m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", serverName), nil)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
-		return
+		return nil, err
 	}
 
 	runner := installer.NewRunner()
 	steps, err := runner.RunAction(m, "install")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
-		return
+		return steps, err
 	}
 
 	db := repository.GetDB()
@@ -137,6 +136,16 @@ func InstallWebserver(c *gin.Context, serverName string) {
 		dbRecord.ConfigDir = "/etc/caddy"
 	}
 	db.Save(&dbRecord)
+
+	return steps, nil
+}
+
+func InstallWebserver(c *gin.Context, serverName string) {
+	steps, err := InstallWebserverInternal(serverName)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("%s installed", serverName), "steps": steps})
 }

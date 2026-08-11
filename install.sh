@@ -30,11 +30,25 @@ echo "Downloading the latest DeployBerry binary..."
 curl -fsSL "$BINARY_URL" -o "$TEMP_BIN"
 chmod +x "$TEMP_BIN"
 
+INSTALL_CADDY=false
+
+for arg in "$@"; do
+    if [ "$arg" == "--install-caddy" ]; then
+        INSTALL_CADDY=true
+    fi
+done
+
 echo "Running DeployBerry system installer..."
 "$TEMP_BIN" install
 
 # Clean up installer temp binary
 rm -f "$TEMP_BIN"
+
+if [ "$INSTALL_CADDY" = true ]; then
+  echo
+  echo "Installing Caddy Webserver Proxy..."
+  deployberry install-caddy
+fi
 
 # Auto-register agent if environment variables are supplied
 if [ -n "$DEPLOYBERRY_HOOK_ENDPOINT" ] && [ -n "$DEPLOYBERRY_TEMP_KEY" ]; then

@@ -498,6 +498,9 @@ func StartupCheck() error {
 }
 
 func GetJWTSecret() string {
+	if envSecret := os.Getenv("JWT_SECRET"); envSecret != "" {
+		return envSecret
+	}
 	db := repository.GetDB()
 	var jwtSecret repository.Config
 	err := db.Where("key = ?", "jwt_secret").First(&jwtSecret).Error
