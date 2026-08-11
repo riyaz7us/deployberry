@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"containerapps/manifest"
-	"shared/webservers"
 	"shared/repository"
 	"shared/shell"
+	"shared/webservers"
 
 	"github.com/gin-gonic/gin"
 )
@@ -72,6 +72,8 @@ services:
   app:
     image: %s
     restart: always
+    env_file:
+      - .env
     ports:
       - "{HOST_PORT}:%d"
     extra_hosts:
@@ -83,6 +85,8 @@ services:
   app:
     build: .
     restart: always
+    env_file:
+      - .env
     ports:
       - "{HOST_PORT}:%d"
     extra_hosts:
@@ -210,16 +214,7 @@ func InstallHandler(c *gin.Context) {
 	}
 
 	// 4. Build Variables
-	vars := map[string]string{
-		"APP_PATH":          appPath,
-		"APP_NAME":          req.AppName,
-		"DOMAIN":            req.Domain,
-		"HOST_PORT":         strconv.Itoa(hostPort),
-		"APP_PORT":          strconv.Itoa(hostPort),
-		"DEPLOYMENT_METHOD": req.DeploymentMethod,
-		"GIT_REPO":          req.GitRepo,
-		"GIT_BRANCH":        req.GitBranch,
-	}
+	vars := map[string]string{}
 
 	// Load manifest variables default values
 	for _, v := range m.Variables {
@@ -231,6 +226,16 @@ func InstallHandler(c *gin.Context) {
 	for k, v := range req.Vars {
 		vars[k] = v
 	}
+
+	// Set internal variables LAST so they cannot be overwritten
+	vars["APP_PATH"] = appPath
+	vars["APP_NAME"] = req.AppName
+	vars["DOMAIN"] = req.Domain
+	vars["HOST_PORT"] = strconv.Itoa(hostPort)
+	vars["APP_PORT"] = strconv.Itoa(hostPort)
+	vars["DEPLOYMENT_METHOD"] = req.DeploymentMethod
+	vars["GIT_REPO"] = req.GitRepo
+	vars["GIT_BRANCH"] = req.GitBranch
 
 	primaryService := getPrimaryServiceName(m)
 	varsJSON, _ := json.Marshal(req.Vars)
@@ -381,7 +386,13 @@ func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, erro
 		vars[k] = v
 	}
 
-	return RunUpdate(m, vars, containerApp.ContainerName)
+	composeContent := shell.SubstituteVars(m.ComposeTemplate, vars)
+	containerApp.ComposeFile = composeContent
+	if err := db.Save(&containerApp).Error; err != nil {
+		return nil, fmt.Errorf("failed to save updated compose template: %w", err)
+	}
+
+	return RunUpdate(m, vars, composeContent, containerApp.ContainerName)
 }
 
 // RunContainerAppCommandInternal runs a command inside a container app

@@ -64,7 +64,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 		return err
 	}
 
-	// Create the sites-available directory if it doesn't exist
+	// Create the sites directory if it doesn't exist
 	if err := os.MkdirAll(CADDY_CONF_DIR, 0755); err != nil {
 		return fmt.Errorf("failed to create caddy config directory: %w", err)
 	}
@@ -80,7 +80,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 		return fmt.Errorf("failed to write caddy config file: %w", err)
 	}
 
-	// Ensure the main Caddyfile includes the sites-available directory
+	// Ensure the main Caddyfile includes the sites directory
 	if err := ensureCaddyfileImports(); err != nil {
 		return fmt.Errorf("failed to update caddyfile imports: %w", err)
 	}
@@ -95,7 +95,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 	return nil
 }
 
-// ensureCaddyfileImports ensures the main Caddyfile includes imports from sites-available
+// ensureCaddyfileImports ensures the main Caddyfile includes imports from sites directory
 func ensureCaddyfileImports() error {
 	caddyfilePath := "/etc/caddy/Caddyfile"
 

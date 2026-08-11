@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"containerapps/manifest"
@@ -44,11 +45,31 @@ func GetFreePort() (int, error) {
 }
 
 
+func writeEnvFile(appPath string, vars map[string]string) error {
+	envPath := filepath.Join(appPath, ".env")
+	var envContent string
+	for k, v := range vars {
+		// Quote the value if it contains spaces to prevent podman-compose parsing errors
+		if strings.Contains(v, " ") {
+			v = fmt.Sprintf("\"%s\"", strings.ReplaceAll(v, "\"", "\\\""))
+		}
+		envContent += fmt.Sprintf("%s=%s\n", k, v)
+	}
+	if err := os.WriteFile(envPath, []byte(envContent), 0600); err != nil {
+		return fmt.Errorf("failed to write .env file: %w", err)
+	}
+	return nil
+}
+
 // RunComposeUp writes the compose file and starts the services via podman-compose
-func RunComposeUp(appPath string, composeContent string) error {
+func RunComposeUp(appPath string, composeContent string, vars map[string]string) error {
 	composePath := filepath.Join(appPath, "docker-compose.yml")
 	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
 		return fmt.Errorf("failed to write docker-compose.yml: %w", err)
+	}
+
+	if err := writeEnvFile(appPath, vars); err != nil {
+		return err
 	}
 
 	cmd := fmt.Sprintf("cd %s && podman-compose up -d", shell.EscapeShellArg(appPath))
@@ -135,7 +156,7 @@ func RunInstall(m *manifest.Manifest, vars map[string]string, containerName stri
 
 	// 2. Write docker-compose.yml and start container stack
 	composeContent := shell.SubstituteVars(m.ComposeTemplate, vars)
-	if err := RunComposeUp(appPath, composeContent); err != nil {
+	if err := RunComposeUp(appPath, composeContent, vars); err != nil {
 		return results, fmt.Errorf("failed to start compose stack: %w", err)
 	}
 
@@ -189,9 +210,26 @@ func RunInstall(m *manifest.Manifest, vars map[string]string, containerName stri
 }
 
 // RunUpdate executes update lifecycle inside compose stack
-func RunUpdate(m *manifest.Manifest, vars map[string]string, containerName string) ([]StepResult, error) {
+func RunUpdate(m *manifest.Manifest, vars map[string]string, composeContent string, containerName string) ([]StepResult, error) {
 	var results []StepResult
 	appPath := vars["APP_PATH"]
+
+	// 1. Fetch latest source repository if configured
+	deployMethod := vars["DEPLOYMENT_METHOD"]
+	if deployMethod == "git" {
+		if err := RunSourceDeployment("git", vars); err != nil {
+			return results, fmt.Errorf("source deployment failed during update: %w", err)
+		}
+	}
+
+	// 2. Write the potentially updated docker-compose.yml and .env files
+	composePath := filepath.Join(appPath, "docker-compose.yml")
+	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
+		return results, fmt.Errorf("failed to write docker-compose.yml during update: %w", err)
+	}
+	if err := writeEnvFile(appPath, vars); err != nil {
+		return results, err
+	}
 
 	// Pull new images and restart container stack
 	cmd := fmt.Sprintf("cd %s && podman-compose down && podman-compose pull && podman-compose up -d --build", shell.EscapeShellArg(appPath))
