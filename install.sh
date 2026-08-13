@@ -44,17 +44,17 @@ echo "Running DeployBerry system installer..."
 # Clean up installer temp binary
 rm -f "$TEMP_BIN"
 
-if [ "$INSTALL_CADDY" = true ]; then
-  echo
-  echo "Installing Caddy Webserver Proxy..."
-  deployberry install-caddy
-fi
-
 # Auto-register agent if environment variables are supplied
 if [ -n "$DEPLOYBERRY_HOOK_ENDPOINT" ] && [ -n "$DEPLOYBERRY_TEMP_KEY" ]; then
   echo
   echo "Attempting agent auto-registration with orchestrator..."
   deployberry register-agent --hook-endpoint="$DEPLOYBERRY_HOOK_ENDPOINT" --temp-key="$DEPLOYBERRY_TEMP_KEY" ${DEPLOYBERRY_WHITELIST_IP:+--whitelist-ip="$DEPLOYBERRY_WHITELIST_IP"}
+fi
+
+if [ "$INSTALL_CADDY" = true ]; then
+  echo
+  echo "Installing Caddy Webserver Proxy..."
+  deployberry install-caddy
 fi
 
 echo
