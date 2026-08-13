@@ -452,14 +452,36 @@ func copyFile(src, dst string) error {
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+	// Write to a temporary file in the same directory first for atomicity
+	dir := filepath.Dir(dst)
+	tempFile, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
 		return err
 	}
-	defer out.Close()
+	tempName := tempFile.Name()
+	
+	// Clean up temp file on failure
+	defer os.Remove(tempName)
 
-	_, err = io.Copy(out, in)
-	return err
+	if _, err = io.Copy(tempFile, in); err != nil {
+		tempFile.Close()
+		return err
+	}
+
+	// Sync to ensure data is written to disk
+	if err := tempFile.Sync(); err != nil {
+		tempFile.Close()
+		return err
+	}
+	tempFile.Close()
+
+	// Ensure correct permissions (matching the original 0755)
+	if err := os.Chmod(tempName, 0755); err != nil {
+		return err
+	}
+
+	// Atomically replace the old file with the new one
+	return os.Rename(tempName, dst)
 }
 
 func wireBashrc(filePath, sourceCmd, owner, group string) {

@@ -26,6 +26,8 @@ To install DeployBerry on your Linux server, run the quick install script as roo
 curl -fsSL https://raw.githubusercontent.com/riyaz7us/deployberry/master/install.sh | sudo bash
 ```
 
+> **Note for Container Orchestrators:** You can append `--install-caddy` to automatically install the Caddy webserver proxy natively during setup: `... | sudo bash -s -- --install-caddy`
+
 This script will automatically:
 1. Set up the panel directories and isolated environment.
 2. Install the `deployberry` executable.
@@ -41,6 +43,7 @@ Once installed, you can use the `deployberry` CLI command in your terminal to ma
 | Command | Description | Example |
 | :--- | :--- | :--- |
 | `install` | Sets up system paths, directories, and background services. | `sudo deployberry install` |
+| `install-caddy` | Manually installs the Caddy webserver proxy via the panel API logic. | `sudo deployberry install-caddy` |
 | `register` | Registers a new panel administrator account. | `sudo deployberry register admin mypassword` |
 | `register-agent` | Registers DeployBerry as a managed hosting agent with an Orchestrator. | `sudo deployberry register-agent --hook-endpoint=https://api.provider.com/v1/agent/register --temp-key=KEY` |
 | `status` | Checks if the background panel service is active. | `deployberry status` |
