@@ -292,10 +292,6 @@ const route = useRoute();
 const router = useRouter();
 const slug = route.params.slug;
 
-useHead({
-  title: () => requirements.value?.app ? `Deploy ${requirements.value.app}` : `Deploy Container App`
-});
-
 // State Variables
 const loading = ref(true);
 const error = ref('');
@@ -307,6 +303,10 @@ const deploying = ref(false);
 const deployStatus = ref('installing'); // installing, success, error
 const stepsLogs = ref([]);
 const progressModal = ref(null);
+
+useHead({
+  title: () => slug === 'custom' ? 'Deploy Custom Container' : (requirements.value?.app ? `Deploy ${requirements.value.app}` : 'Deploy Container App')
+});
 
 const installForm = ref({
   path: '/opt/panel17/apps',

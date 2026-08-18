@@ -240,10 +240,6 @@
 const route = useRoute();
 const slug = route.params.slug;
 
-useHead({
-  title: () => requirements.value?.app ? `Install ${requirements.value.app}` : `Install Application`
-});
-
 // Reactive state
 const loading = ref(true);
 const error = ref('');
@@ -253,6 +249,10 @@ const installing = ref(false);
 const installStatus = ref(null);
 const step = ref(1);
 const deploymentConfig = ref({});
+
+useHead({
+  title: () => requirements.value?.app ? `Install ${requirements.value.app}` : `Install Application`
+});
 
 // Form data
 const installForm = ref({
