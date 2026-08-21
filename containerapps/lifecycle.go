@@ -1,0 +1,168 @@
+package containerapps
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+
+	"containerapps/manifest"
+	"shared/repository"
+	"shared/shell"
+	"shared/webservers"
+)
+
+// getContainerAppContext loads ContainerApp metadata, manifest, and template variables for an application
+func getContainerAppContext(app *repository.Application) (*repository.ContainerApp, *manifest.Manifest, map[string]string, error) {
+	db := repository.GetDB()
+	var containerApp repository.ContainerApp
+	if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
+		return nil, nil, nil, fmt.Errorf("container metadata not found: %w", err)
+	}
+
+	var m *manifest.Manifest
+	var err error
+	if app.Provider == "custom" {
+		m = &manifest.Manifest{
+			ComposeTemplate: containerApp.ComposeFile,
+		}
+	} else {
+		m, err = FetchManifest(app.Provider)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("failed to fetch manifest: %w", err)
+		}
+	}
+
+	vars := map[string]string{
+		"APP_PATH":  app.Path,
+		"APP_NAME":  app.Title,
+		"DOMAIN":    app.Domain,
+		"HOST_PORT": strconv.Itoa(containerApp.HostPort),
+	}
+
+	var appVars map[string]string
+	if app.Variables != "" {
+		_ = json.Unmarshal([]byte(app.Variables), &appVars)
+		for k, v := range appVars {
+			vars[k] = v
+		}
+	}
+
+	return &containerApp, m, vars, nil
+}
+
+// DeleteContainerAppInternal cleans up a container application.
+// It deliberately avoids loading the manifest so apps remain deletable even if their manifest is unavailable.
+func DeleteContainerAppInternal(app *repository.Application) error {
+	db := repository.GetDB()
+	var containerApp repository.ContainerApp
+	if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
+		return fmt.Errorf("container metadata not found: %w", err)
+	}
+
+	// 1. Run compose down and host files removal
+	if err := RunDelete(app.Path); err != nil {
+		return fmt.Errorf("failed to run delete: %w", err)
+	}
+
+	// 2. Drop Webserver configs if configured
+	if app.Domain != "" {
+		webservers.DeleteWebConfigInternal(app.Domain)
+	}
+
+	// 3. Remove GORM records
+	db.Delete(containerApp)
+	db.Delete(app)
+
+	return nil
+}
+
+// UpdateContainerAppInternal executes update steps for container applications
+func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, error) {
+	db := repository.GetDB()
+	containerApp, m, vars, err := getContainerAppContext(app)
+	if err != nil {
+		return nil, err
+	}
+
+	// Persist a resolved snapshot of the compose template for reference
+	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
+	if err := db.Save(containerApp).Error; err != nil {
+		return nil, fmt.Errorf("failed to save updated compose template: %w", err)
+	}
+
+	// RunLifecycle performs its own single substitution from the raw template
+	return RunLifecycle(m, m.ComposeTemplate, vars, containerApp.ContainerName, true)
+}
+
+// RunContainerAppCommandInternal runs a command inside a container app
+func RunContainerAppCommandInternal(app *repository.Application, commandName string, commandArgs map[string]string) (string, error) {
+	containerApp, m, vars, err := getContainerAppContext(app)
+	if err != nil {
+		return "", err
+	}
+
+	cmdString := ""
+	targetService := containerApp.ContainerName
+
+	if m.Commands != nil {
+		if cmd, exists := m.Commands[commandName]; exists {
+			cmdString = cmd.Run
+			if cmd.Service != "" {
+				targetService = cmd.Service
+			}
+		}
+	}
+
+	if cmdString == "" {
+		cmdString = commandName
+	}
+
+	// Add invocation arguments
+	for k, v := range commandArgs {
+		vars[k] = v
+	}
+
+	cmdString = shell.SubstituteVars(cmdString, vars)
+	res := ExecuteInContainer(app.Path, targetService, cmdString)
+	if !res.Success {
+		return res.Output, fmt.Errorf("command execution failed: %v", res.Error)
+	}
+
+	return res.Output, nil
+}
+
+// GetContainerAppLogsInternal retrieves the logs of a container application
+func GetContainerAppLogsInternal(app *repository.Application, tailLines string) (string, error) {
+	tail := ""
+	if n, err := strconv.Atoi(tailLines); err == nil && n > 0 {
+		tail = fmt.Sprintf(" --tail %d", n)
+	}
+	cmdStr := fmt.Sprintf("cd %s && %s logs%s", shell.EscapeShellArg(app.Path), GetComposeCmd(), tail)
+	res := shell.ExecuteCommand(cmdStr)
+	if !res.Success {
+		return res.Output, fmt.Errorf("failed to fetch container logs: %v", res.Error)
+	}
+	return res.Output, nil
+}
+
+// RunContainerLifecycleCommand runs start/stop/restart for a container application
+func RunContainerLifecycleCommand(app *repository.Application, action string) (string, error) {
+	switch action {
+	case "start", "stop", "restart":
+	default:
+		return "", fmt.Errorf("unsupported lifecycle command: %s", action)
+	}
+
+	dir := shell.EscapeShellArg(app.Path)
+	composeCmd := GetComposeCmd()
+	res := shell.ExecuteCommand(fmt.Sprintf("cd %s && %s %s", dir, composeCmd, action))
+
+	// A removed stack cannot be started directly; create it instead
+	if !res.Success && action == "start" {
+		res = shell.ExecuteCommand(fmt.Sprintf("cd %s && %s up -d --build", dir, composeCmd))
+	}
+	if !res.Success {
+		return res.Output, fmt.Errorf("failed to %s containers: %v", action, res.Error)
+	}
+	return res.Output, nil
+}

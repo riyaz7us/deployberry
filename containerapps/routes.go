@@ -10,6 +10,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	{
 		apps.GET("/registry", ListRegistryHandler)
 		apps.GET("/registry/:slug/requirements", GetRequirementsHandler)
+		apps.POST("/inspect-git", InspectGitHandler)
 		apps.POST("/registry/:slug/install", InstallHandler)
 		apps.POST("/registry/:slug/update", UpdateHandler)
 		apps.POST("/registry/:slug/command", CommandHandler)

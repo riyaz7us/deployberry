@@ -357,6 +357,57 @@ func ListCommandsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "commands": m.Commands})
 }
 
+// BuildWebConfig constructs a WebConfig object based on the manifest, application directory, domain, and variables
+func BuildWebConfig(m *manifest.Manifest, appPath string, domain string, vars map[string]string) webservers.WebConfig {
+	if vars == nil {
+		vars = make(map[string]string)
+	}
+	phpVersion := ""
+	hasPHP := false
+	for _, rt := range m.Runtime {
+		if rt.Language == "php" {
+			hasPHP = true
+			break
+		}
+	}
+	if hasPHP {
+		if phpData, err := languages.CheckOneService("php"); err == nil {
+			phpVersion = phpData.Version
+		}
+	}
+
+	// Web root configuration
+	webRoot := appPath
+	if vars["WEB_ROOT"] != "" && vars["WEB_ROOT"] != "." {
+		webRoot = filepath.Join(appPath, vars["WEB_ROOT"])
+	} else if m.Webserver.Root != "" && m.Webserver.Root != "." {
+		webRoot = filepath.Join(appPath, m.Webserver.Root)
+	}
+
+	webCfg := webservers.WebConfig{
+		Domain:      domain,
+		RootPath:    webRoot,
+		PHPVersion:  phpVersion,
+		EnableGzip:  true,
+		EnableCache: true,
+	}
+
+	// Port configuration for proxy mode
+	if m.Webserver.Mode == "proxy" {
+		port := m.Webserver.Port
+		if vars["APP_PORT"] != "" {
+			if parsedPort, err := strconv.Atoi(vars["APP_PORT"]); err == nil && parsedPort > 0 {
+				port = parsedPort
+			}
+		}
+		if port != 0 {
+			webCfg.ReverseProxyURL = fmt.Sprintf("http://127.0.0.1:%d", port)
+		}
+	}
+
+	return webCfg
+}
+
 func InstallHandler(c *gin.Context) {
 	slug := c.Param("slug") //application name
 
@@ -544,49 +595,7 @@ func InstallHandler(c *gin.Context) {
 	log.Printf("[handler] App %s installed in %v", req.AppName, time.Since(execStart))
 
 	// 5. Configure Webserver
-	phpVersion := ""
-	hasPHP := false
-	for _, rt := range m.Runtime {
-		if rt.Language == "php" {
-			hasPHP = true
-			break
-		}
-	}
-	if hasPHP {
-		if phpData, err := languages.CheckOneService("php"); err == nil {
-			phpVersion = phpData.Version
-		}
-	}
-
-	// Web root configuration
-	webRoot := appPath
-	if vars["WEB_ROOT"] != "" && vars["WEB_ROOT"] != "." {
-		webRoot = filepath.Join(appPath, vars["WEB_ROOT"])
-	} else if m.Webserver.Root != "" && m.Webserver.Root != "." {
-		webRoot = filepath.Join(appPath, m.Webserver.Root)
-	}
-
-	webCfg := webservers.WebConfig{
-		Domain:      req.Domain,
-		RootPath:    webRoot,
-		PHPVersion:  phpVersion,
-		EnableGzip:  true,
-		EnableCache: true,
-	}
-
-	// Port configuration for proxy mode
-	if m.Webserver.Mode == "proxy" {
-		port := m.Webserver.Port
-		if vars["APP_PORT"] != "" {
-			if parsedPort, err := strconv.Atoi(vars["APP_PORT"]); err == nil && parsedPort > 0 {
-				port = parsedPort
-			}
-		}
-		if port != 0 {
-			webCfg.ReverseProxyURL = fmt.Sprintf("http://127.0.0.1:%d", port)
-		}
-	}
-
+	webCfg := BuildWebConfig(m, appPath, req.Domain, vars)
 	if err := webservers.CreateWebConfigs(webCfg); err != nil {
 		db.Model(app).Update("status", "failed")
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to configure webserver: %v", err), "steps": steps})

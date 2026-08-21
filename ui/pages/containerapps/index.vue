@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between border-b border-base-300 pb-4">
       <div>
         <h1 class="text-2xl font-bold text-base-content">Container Registry</h1>
-        <p class="text-sm text-base-content/60 mt-1">Deploy pre-packaged manifests or launch custom Docker/Podman containers.</p>
+        <p class="text-sm text-base-content/60 mt-1">Deploy pre-packaged manifests or launch custom Docker containers.</p>
       </div>
       <nuxt-link to="/containerapps/custom" class="btn btn-primary btn-sm sm:btn-md gap-2">
         <Icon name="mdi:plus-circle" size="20" />

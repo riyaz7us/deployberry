@@ -1,0 +1,324 @@
+package containerapps
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"containerapps/manifest"
+	"shared/repository"
+	"shared/shell"
+	"shared/webservers"
+
+	"github.com/gin-gonic/gin"
+)
+
+var (
+	domainRegex  = regexp.MustCompile(`(?i)^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$`)
+	appNameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+( [a-zA-Z0-9_-]+)*$`)
+)
+
+type InstallRequest struct {
+	Path             string            `json:"path" binding:"required"`
+	Domain           string            `json:"domain"` // Optional for direct TCP/IP / database services
+	AppName          string            `json:"appName" binding:"required"`
+	Vars             map[string]string `json:"vars"`             // User input variables
+	DeploymentMethod string            `json:"deploymentMethod"` // git, none, image, compose
+	GitRepo          string            `json:"gitRepo"`
+	GitBranch        string            `json:"gitBranch"`
+	Image            string            `json:"image"`
+	ComposeTemplate  string            `json:"compose_template"`
+	ContainerPort    int               `json:"container_port"`
+	EnvContent       string            `json:"env_content"`
+	Profiles         string            `json:"profiles"`
+}
+
+// buildCustomManifest creates a manifest for user-defined containers (Git, Dockerfile, Image, Compose)
+func buildCustomManifest(req InstallRequest) *manifest.Manifest {
+	port := req.ContainerPort
+	if port <= 0 {
+		port = 80
+	}
+
+	source := "build: ."
+	switch {
+	case req.ComposeTemplate != "":
+		return &manifest.Manifest{
+			Name:            "custom-container",
+			DisplayName:     req.AppName,
+			Version:         "1.0",
+			ComposeTemplate: req.ComposeTemplate,
+		}
+	case req.Image != "":
+		source = fmt.Sprintf("image: %s", req.Image)
+	}
+
+	compose := fmt.Sprintf(`version: '3.8'
+services:
+  app:
+    %s
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - "{HOST_PORT}:%d"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "host.containers.internal:host-gateway"
+`, source, port)
+
+	return &manifest.Manifest{
+		Name:            "custom-container",
+		DisplayName:     req.AppName,
+		Version:         "1.0",
+		ComposeTemplate: compose,
+	}
+}
+
+// resolveHostPort determines the host port to bind: explicit user port > direct service port > compose port > free port
+func resolveHostPort(req InstallRequest, composeDetectedPort int) (int, error) {
+	// 1. Explicit APP_PORT override in user variables
+	if portVal, ok := req.Vars["APP_PORT"]; ok && portVal != "" {
+		if p, err := strconv.Atoi(portVal); err == nil && IsPortAvailable(p) {
+			return p, nil
+		}
+	}
+
+	// 2. Direct TCP / database service without domain requesting specific container port (e.g. 5432)
+	if req.Domain == "" && req.ContainerPort > 0 && IsPortAvailable(req.ContainerPort) {
+		return req.ContainerPort, nil
+	}
+
+	// 3. Compose template containing an explicitly published host port
+	if composeDetectedPort > 0 && IsPortAvailable(composeDetectedPort) {
+		return composeDetectedPort, nil
+	}
+
+	// 4. Default: dynamically allocate a free port from 9000-10000
+	return GetFreePort()
+}
+
+// setAppOwnership ensures panel_apps:www-data owns all deployed container directory files
+func setAppOwnership(appPath string) {
+	shell.ExecuteCommand(fmt.Sprintf("chown -R panel_apps:www-data %s", shell.EscapeShellArg(appPath)))
+}
+
+// stripInlineComment removes an unquoted trailing "# comment" from an env line
+func stripInlineComment(line string) string {
+	var inSingle, inDouble bool
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '\'':
+			if !inDouble {
+				inSingle = !inSingle
+			}
+		case '"':
+			if !inSingle {
+				inDouble = !inDouble
+			}
+		case '#':
+			if !inSingle && !inDouble && i > 0 && (line[i-1] == ' ' || line[i-1] == '\t') {
+				return strings.TrimSpace(line[:i])
+			}
+		}
+	}
+	return line
+}
+
+// parseEnvContent extracts KEY=VAL pairs from raw .env text
+func parseEnvContent(content string, target map[string]string) {
+	if content == "" {
+		return
+	}
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = stripInlineComment(line)
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) == 2 {
+			key := strings.TrimSpace(parts[0])
+			val := strings.Trim(strings.TrimSpace(parts[1]), `"'`)
+			if key != "" {
+				target[key] = val
+			}
+		}
+	}
+}
+
+// buildEnvironmentVars compiles all defaults, .env, user inputs, and internal variables
+func buildEnvironmentVars(m *manifest.Manifest, req InstallRequest, appPath string, hostPort int) map[string]string {
+	vars := make(map[string]string)
+
+	// 1. Manifest default variables
+	for _, v := range m.Variables {
+		if v.Default != "" {
+			vars[v.Key] = v.Default
+		}
+	}
+
+	// 2. Raw .env content
+	parseEnvContent(req.EnvContent, vars)
+
+	// 3. User-supplied variables
+	for k, v := range req.Vars {
+		vars[k] = v
+	}
+
+	// 4. Compose Profiles
+	if req.Profiles != "" {
+		vars["COMPOSE_PROFILES"] = strings.TrimSpace(req.Profiles)
+	}
+
+	// 5. System internal variables (locked so they cannot be overridden)
+	vars["APP_PATH"] = appPath
+	vars["APP_NAME"] = req.AppName
+	vars["DOMAIN"] = req.Domain
+	vars["HOST_PORT"] = strconv.Itoa(hostPort)
+	vars["APP_PORT"] = strconv.Itoa(hostPort)
+	vars["DEPLOYMENT_METHOD"] = req.DeploymentMethod
+	vars["GIT_REPO"] = req.GitRepo
+	vars["GIT_BRANCH"] = req.GitBranch
+
+	return vars
+}
+
+// InstallHandler handles deploying container applications
+func InstallHandler(c *gin.Context) {
+	slug := c.Param("slug")
+
+	var req InstallRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	req.Domain = strings.TrimSpace(req.Domain)
+	if req.Domain != "" && !domainRegex.MatchString(req.Domain) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Invalid domain name format"})
+		return
+	}
+
+	if !appNameRegex.MatchString(req.AppName) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Invalid application name format"})
+		return
+	}
+
+	// 1. Verify Docker runtime
+	if err := InstallDocker(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Docker setup failed: %v", err)})
+		return
+	}
+
+	// 2. Load or Build Manifest
+	var m *manifest.Manifest
+	var err error
+	if slug == "custom" {
+		m = buildCustomManifest(req)
+	} else {
+		m, err = FetchManifest(slug)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to load manifest: %v", err)})
+			return
+		}
+	}
+
+	// 3. Inspect Compose Template (Single AST parse for primary service, port, and profiles)
+	inspection := InspectCompose(m.ComposeTemplate)
+
+	// 4. Prepare App Directory
+	var appPath string
+	if req.Domain != "" {
+		appPath = filepath.Join(req.Path, req.Domain)
+	} else {
+		appPath = filepath.Join(req.Path, req.AppName)
+	}
+
+	if err := os.MkdirAll(appPath, 0755); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to create app directory: %v", err)})
+		return
+	}
+	setAppOwnership(appPath)
+
+	// 5. Resolve Host Port
+	hostPort, err := resolveHostPort(req, inspection.DetectedPort)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Port allocation failed: %v", err)})
+		return
+	}
+
+	// 6. Build Environment Variables
+	vars := buildEnvironmentVars(m, req, appPath, hostPort)
+	varsJSON, _ := json.Marshal(req.Vars)
+
+	// 7. Register Application Records in Database
+	db := repository.GetDB()
+	app := &repository.Application{
+		Path:         appPath,
+		Domain:       req.Domain,
+		Provider:     slug,
+		Title:        req.AppName,
+		DisplayName:  m.DisplayName,
+		Version:      m.Version,
+		Database:     "",
+		DeployMethod: req.DeploymentMethod,
+		Status:       "installing",
+		Language:     "docker",
+		Variables:    string(varsJSON),
+	}
+
+	if err := db.Create(app).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save app record: %v", err)})
+		return
+	}
+
+	containerApp := &repository.ContainerApp{
+		ApplicationID: app.ID,
+		ComposeFile:   shell.SubstituteVars(m.ComposeTemplate, vars),
+		HostPort:      hostPort,
+		ContainerName: inspection.PrimaryService,
+	}
+	if err := db.Create(containerApp).Error; err != nil {
+		db.Model(app).Update("status", "failed")
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save container metadata: %v", err)})
+		return
+	}
+
+	// 8. Execute Install Lifecycle Steps
+	steps, err := RunLifecycle(m, m.ComposeTemplate, vars, inspection.PrimaryService, false)
+	if err != nil {
+		db.Model(app).Update("status", "failed")
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+		return
+	}
+
+	// 9. Configure Web Server Proxy (only if domain is configured)
+	if req.Domain != "" {
+		webCfg := webservers.WebConfig{
+			Domain:          req.Domain,
+			RootPath:        appPath,
+			PHPVersion:      "",
+			EnableGzip:      true,
+			EnableCache:     true,
+			ReverseProxyURL: fmt.Sprintf("http://127.0.0.1:%d", hostPort),
+		}
+
+		if err := webservers.CreateWebConfigs(webCfg); err != nil {
+			db.Model(app).Update("status", "failed")
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to deploy webserver configs: %v", err), "steps": steps})
+			return
+		}
+	}
+
+	// Ensure correct ownership after container file generation
+	setAppOwnership(appPath)
+
+	db.Model(app).Update("status", "running")
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Installed successfully", "steps": steps})
+}

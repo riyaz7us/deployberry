@@ -8,14 +8,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"containerapps/manifest"
 	"shared/globals"
 )
 
 const (
-	RegistryBaseURL = "https://raw.githubusercontent.com/riyaz7us/deployberry-manifests/refs/heads/master/containerapps"
+	registryBaseURL = "https://raw.githubusercontent.com/riyaz7us/deployberry-manifests/refs/heads/master/containerapps"
 )
+
+// registryHTTPClient bounds registry requests so handlers cannot hang indefinitely
+var registryHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 type AppIndexItem struct {
 	Slug        string   `json:"slug"`
@@ -58,26 +62,34 @@ func FetchLocalManifest(slug string) (*manifest.Manifest, error) {
 	return parsedData, err
 }
 
+// fetchRemoteFile downloads a single file from the remote manifest registry
+func fetchRemoteFile(name string) ([]byte, error) {
+	resp, err := registryHTTPClient.Get(registryBaseURL + "/" + name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch %s: %w", name, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("registry returned status %d for %s", resp.StatusCode, name)
+	}
+	return io.ReadAll(resp.Body)
+}
+
 // FetchRegistryIndex grabs the index.json from GitHub or dev path
 func FetchRegistryIndex() ([]AppIndexItem, error) {
 	if globals.IsDevelopment() {
 		return FetchLocalRegistryIndex()
 	}
-	resp, err := http.Get(RegistryBaseURL + "/index.json")
+	data, err := fetchRemoteFile("index.json")
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch registry index: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("registry returned status: %d", resp.StatusCode)
+		return nil, err
 	}
 
 	var index []AppIndexItem
-	if err := json.NewDecoder(resp.Body).Decode(&index); err != nil {
+	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, fmt.Errorf("failed to decode registry index: %w", err)
 	}
-
 	return index, nil
 }
 
@@ -86,20 +98,9 @@ func FetchManifest(slug string) (*manifest.Manifest, error) {
 	if globals.IsDevelopment() {
 		return FetchLocalManifest(slug)
 	}
-	url := fmt.Sprintf("%s/%s.manifest.yaml", RegistryBaseURL, slug)
-	resp, err := http.Get(url)
+	data, err := fetchRemoteFile(fmt.Sprintf("%s.manifest.yaml", slug))
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch manifest %s: %w", slug, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to find manifest for %s (status %d)", slug, resp.StatusCode)
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read manifest body: %w", err)
+		return nil, fmt.Errorf("failed to find manifest for %s: %w", slug, err)
 	}
 
 	parsedData, err := manifest.Parse(data)

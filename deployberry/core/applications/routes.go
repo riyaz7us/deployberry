@@ -23,6 +23,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 
 		// Application operations
 		apps.POST("/:id/update", UpdateApplicationManifest)
+		apps.POST("/:id/republish-webconfig", RepublishApplicationWebConfig)
 		apps.POST("/:id/command", RunApplicationCommand)
 		apps.GET("/:id/logs", GetApplicationLogs)
 		apps.GET("/:id/files", ListEditableFiles)

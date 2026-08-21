@@ -9,7 +9,7 @@
           <h1 class="text-3xl font-bold text-base-content">{{ slug === 'custom' ? 'Deploy Custom Container' :
             (requirements.app || slug) }}</h1>
         </div>
-        <p class="text-base-content/60 text-sm">Configure and launch your containerized service using Podman Compose
+        <p class="text-base-content/60 text-sm">Configure and launch your containerized service using Docker Compose
           orchestration</p>
       </div>
 
@@ -27,11 +27,11 @@
 
       <template v-else>
         <!-- Dependency Warning -->
-        <div v-if="!requirements.podman_installed" class="alert alert-warning mb-6 flex items-start gap-3">
+        <div v-if="requirements.docker_installed === false" class="alert alert-warning mb-6 flex items-start gap-3">
           <Icon name="mdi:alert" class="w-6 h-6 shrink-0 mt-0.5" />
           <div>
-            <h3 class="font-bold text-sm">Podman Compose Not Installed</h3>
-            <p class="text-xs mt-0.5">Podman and podman-compose binaries were not found on the host
+            <h3 class="font-bold text-sm">Docker Engine Not Installed</h3>
+            <p class="text-xs mt-0.5">Docker and Docker Compose binaries were not found on the host
               system. The panel will attempt to automatically install them during the application build phase.</p>
           </div>
         </div>
@@ -47,94 +47,228 @@
           <form @submit.prevent="goToSummary" class="space-y-6">
             <!-- Custom UI deployment selector (Only for slug == 'custom') -->
             <div v-if="slug === 'custom'" class="space-y-4 bg-base-200 p-4 rounded-xl border border-base-300">
-              <h3 class="text-sm font-semibold text-base-content">Container Source Type</h3>
-              <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
-                <button type="button" v-for="mode in ['image', 'compose', 'git']" :key="mode"
-                  @click="customMode = mode"
-                  :class="['btn btn-sm capitalize', customMode === mode ? 'btn-primary' : 'btn-ghost bg-base-100']">
-                  {{ mode }}
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-base-content">Container Source</h3>
+                <span class="text-xs text-base-content/50">Choose deployment method</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <button type="button" @click="customSource = 'git'"
+                  :class="['btn btn-sm sm:btn-md gap-2 justify-start', customSource === 'git' ? 'btn-primary' : 'btn-ghost bg-base-100 border border-base-300']">
+                  <Icon name="mdi:git" size="20" />
+                  <div class="text-left">
+                    <div class="font-bold text-xs sm:text-sm">Git Repository</div>
+                    <div class="text-[10px] opacity-70 hidden sm:block">Auto-detects Dockerfile / Compose</div>
+                  </div>
+                </button>
+
+                <button type="button" @click="customSource = 'direct'"
+                  :class="['btn btn-sm sm:btn-md gap-2 justify-start', customSource === 'direct' ? 'btn-primary' : 'btn-ghost bg-base-100 border border-base-300']">
+                  <Icon name="mdi:docker" size="20" />
+                  <div class="text-left">
+                    <div class="font-bold text-xs sm:text-sm">Direct Container</div>
+                    <div class="text-[10px] opacity-70 hidden sm:block">Public Image or Compose YAML</div>
+                  </div>
                 </button>
               </div>
 
-              <!-- Mode-specific Inputs -->
-              <div class="space-y-4 pt-3 border-t border-base-300">
-                <!-- Image Mode -->
-                <div v-if="customMode === 'image'" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <!-- Git Source Sub-flow -->
+              <div v-if="customSource === 'git'" class="space-y-4 pt-3 border-t border-base-300">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs text-base-content/60">
+                    Supports public HTTPS, tokens, or private SSH repos.
+                  </span>
+                  <SSHKeyManager />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div class="md:col-span-7">
+                    <label class="label text-xs font-semibold">Git Repository URL</label>
+                    <input v-model="installForm.gitRepo" required type="text"
+                      class="input input-sm input-bordered w-full font-mono text-xs"
+                      placeholder="git@github.com:username/repo.git or https://..." />
+                  </div>
+                  <div class="md:col-span-3">
+                    <label class="label text-xs font-semibold">Branch (Optional)</label>
+                    <input v-model="installForm.gitBranch" type="text" class="input input-sm input-bordered w-full font-mono text-xs"
+                      placeholder="main" />
+                  </div>
                   <div class="md:col-span-2">
-                    <label class="label text-xs font-semibold">Image Name</label>
-                    <input v-model="installForm.image" required type="text" class="input input-sm input-bordered w-full"
-                      placeholder="e.g. docker.io/library/nginx:alpine" />
+                    <button type="button" @click="inspectGitRepo" :disabled="gitInspectLoading || !installForm.gitRepo"
+                      class="btn btn-sm btn-outline btn-primary w-full gap-1">
+                      <span v-if="gitInspectLoading" class="loading loading-spinner loading-xs"></span>
+                      <Icon v-else name="mdi:magnify" size="16" />
+                      Inspect
+                    </button>
                   </div>
-                  <div>
-                    <label class="label text-xs font-semibold">Container Port</label>
-                    <input v-model.number="installForm.container_port" required type="number"
-                      class="input input-sm input-bordered w-full" placeholder="e.g. 80" />
+                </div>
+
+                <!-- Git Inspect Error -->
+                <div v-if="gitInspectError" class="alert alert-error text-xs p-3">
+                  <Icon name="mdi:alert-circle" class="w-4 h-4 shrink-0" />
+                  <span>{{ gitInspectError }}</span>
+                </div>
+
+                <!-- Git Inspect Result -->
+                <div v-if="gitInspectResult" class="bg-base-100 p-4 rounded-lg border border-base-300 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-base-content">Detected Build Type:</span>
+                      <span v-if="gitInspectResult.hasCompose && gitInspectResult.hasDockerfile" class="badge badge-sm badge-success">
+                        Compose & Dockerfile Found
+                      </span>
+                      <span v-else-if="gitInspectResult.hasCompose" class="badge badge-sm badge-success">
+                        Docker Compose ({{ gitInspectResult.composePath }})
+                      </span>
+                      <span v-else-if="gitInspectResult.hasDockerfile" class="badge badge-sm badge-info">
+                        Dockerfile Found
+                      </span>
+                      <span v-else class="badge badge-sm badge-warning">
+                        No Compose/Dockerfile (Fallback)
+                      </span>
+                    </div>
+
+                    <!-- Mode Toggle if both are present -->
+                    <div v-if="gitInspectResult.hasCompose && gitInspectResult.hasDockerfile" class="join">
+                      <button type="button" @click="gitBuildMode = 'compose'"
+                        :class="['btn btn-xs join-item', gitBuildMode === 'compose' ? 'btn-primary' : 'btn-ghost bg-base-200']">
+                        Use Compose
+                      </button>
+                      <button type="button" @click="gitBuildMode = 'dockerfile'"
+                        :class="['btn btn-xs join-item', gitBuildMode === 'dockerfile' ? 'btn-primary' : 'btn-ghost bg-base-200']">
+                        Use Dockerfile
+                      </button>
+                    </div>
                   </div>
+
+                  <!-- Compose mode template -->
+                  <div v-if="gitBuildMode === 'compose'" class="space-y-2">
+                    <div class="flex items-center justify-between">
+                      <label class="label text-xs font-semibold p-0">Docker Compose Template</label>
+                    </div>
+                    <textarea v-model="installForm.compose_template" required
+                      class="textarea textarea-bordered w-full font-mono text-xs h-40"
+                      placeholder="version: '3.8'&#10;services:&#10;  app:&#10;    ..."></textarea>
+                  </div>
+                </div>
+
+                <!-- Default when not inspected yet -->
+                <div v-else class="p-4 bg-base-200/60 rounded-xl border border-dashed border-base-300 text-center">
+                  <p class="text-xs text-base-content/60">
+                    <Icon name="mdi:information-outline" class="inline-block mr-1 text-primary" size="16" />
+                    Click <strong>Inspect Repository</strong> above to auto-detect if this project uses <strong>Docker Compose</strong> or a <strong>Dockerfile</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Direct Source Sub-flow -->
+              <div v-if="customSource === 'direct'" class="space-y-4 pt-3 border-t border-base-300">
+                <div class="flex gap-2">
+                  <button type="button" @click="setDirectMode('image')"
+                    :class="['btn btn-xs', directMode === 'image' ? 'btn-primary' : 'btn-ghost bg-base-100']">
+                    Single Image
+                  </button>
+                  <button type="button" @click="setDirectMode('compose')"
+                    :class="['btn btn-xs', directMode === 'compose' ? 'btn-primary' : 'btn-ghost bg-base-100']">
+                    Raw Docker Compose
+                  </button>
+                </div>
+
+                <!-- Image Mode -->
+                <div v-if="directMode === 'image'">
+                  <label class="label text-xs font-semibold">Docker Image Name</label>
+                  <input v-model="installForm.image" required type="text" class="input input-bordered w-full"
+                    placeholder="e.g. docker.io/library/nginx:alpine" />
                 </div>
 
                 <!-- Compose Mode -->
-                <div v-if="customMode === 'compose'" class="space-y-2">
+                <div v-if="directMode === 'compose'" class="space-y-2">
                   <label class="label text-xs font-semibold">Docker Compose Template</label>
-                  <p class="text-[10px] text-base-content/50">Must expose web service to port <code
-                      class="text-primary">{HOST_PORT}</code> (e.g. ports: ["{HOST_PORT}:80"]).</p>
                   <textarea v-model="installForm.compose_template" required
                     class="textarea textarea-bordered w-full font-mono text-xs h-48"
-                    placeholder="version: '3.8'&#10;services:&#10;  app:&#10;    image: nginx:alpine&#10;    ports:&#10;      - &quot;{HOST_PORT}:80&quot;"></textarea>
-                </div>
-
-                <!-- Git/Repo Mode -->
-                <div v-if="customMode === 'git'" class="space-y-4">
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div class="md:col-span-2">
-                      <label class="label text-xs font-semibold">Git Repository URL</label>
-                      <input v-model="installForm.gitRepo" required type="text"
-                        class="input input-sm input-bordered w-full"
-                        placeholder="https://github.com/username/repo.git" />
-                    </div>
-                    <div>
-                      <label class="label text-xs font-semibold">Branch (Optional)</label>
-                      <input v-model="installForm.gitBranch" type="text" class="input input-sm input-bordered w-full"
-                        placeholder="main" />
-                    </div>
-                  </div>
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label class="label text-xs font-semibold">Container Port</label>
-                      <input v-model.number="installForm.container_port" required type="number"
-                        class="input input-sm input-bordered w-full" placeholder="e.g. 80" />
-                    </div>
-                  </div>
+                    placeholder="version: '3.8'&#10;services:&#10;  app:&#10;    image: nginx:alpine&#10;    ports:&#10;      - &quot;8080:80&quot;"></textarea>
                 </div>
               </div>
             </div>
 
-            <!-- Routing & Paths Configuration -->
+            <!-- Routing & Ingress Configuration -->
             <div class="space-y-4">
-              <h3 class="text-sm font-semibold text-base-content border-b border-base-200 pb-2">Location & Domain
-                Mapping</h3>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2">
+                <h3 class="text-sm font-semibold text-base-content">Network & Ingress Routing</h3>
+                <div class="join">
+                  <button type="button" @click="ingressMode = 'domain'"
+                    :class="['btn btn-xs join-item gap-1', ingressMode === 'domain' ? 'btn-primary' : 'btn-ghost bg-base-200']">
+                    <Icon name="mdi:web" size="14" />
+                    Web Domain Proxy
+                  </button>
+                  <button type="button" @click="ingressMode = 'direct'"
+                    :class="['btn btn-xs join-item gap-1', ingressMode === 'direct' ? 'btn-primary' : 'btn-ghost bg-base-200']">
+                    <Icon name="mdi:database" size="14" />
+                    Direct TCP / Database
+                  </button>
+                </div>
+              </div>
+
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label class="label text-xs font-semibold">App Title / Slug</label>
                   <input v-model="installForm.appName" required type="text" class="input input-bordered w-full"
-                    placeholder="my-blog" />
+                    placeholder="my-app" />
                 </div>
-                <div class="md:col-span-2">
+                <div v-if="ingressMode === 'domain'">
                   <label class="label text-xs font-semibold">Proxy Domain</label>
                   <input v-model="installForm.domain" required type="text" class="input input-bordered w-full"
-                    placeholder="blog.example.com" />
+                    placeholder="app.example.com" />
+                </div>
+                <!-- Contextual Port Field -->
+                <div>
+                  <label class="label text-xs font-semibold">
+                    <span v-if="ingressMode === 'direct'">
+                      Exposed Service Port (e.g. 5432, 6379)
+                    </span>
+                    <span v-else-if="(customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose')">
+                      Web Proxy Port (in Compose)
+                    </span>
+                    <span v-else>
+                      Container Internal Port
+                    </span>
+                  </label>
+                  <input v-model.number="installForm.container_port" required type="number"
+                    class="input input-bordered w-full"
+                    :placeholder="ingressMode === 'direct' ? 'e.g. 5432, 6379, 27017' : ((customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose') ? 'e.g. 8080' : 'e.g. 80')" />
+                  <p class="text-[10px] text-base-content/50 mt-1">
+                    <span v-if="ingressMode === 'direct'">
+                      Direct host port to connect via Server IP (no Caddy/Nginx web proxy)
+                    </span>
+                    <span v-else-if="(customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose')">
+                      Host port mapped in Compose that Caddy routes traffic to
+                    </span>
+                    <span v-else>
+                      Port the application listens on inside container (e.g. 80, 3000)
+                    </span>
+                  </p>
                 </div>
               </div>
+
+              <!-- Port In-Use Warning -->
+              <div v-if="gitInspectResult?.portInUse && ((customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose'))" 
+                class="alert alert-warning text-xs py-2 px-3 rounded-lg flex items-start gap-2">
+                <Icon name="mdi:alert" size="16" class="flex-shrink-0 mt-0.5" />
+                <span><strong>Port {{ installForm.container_port }} is currently in use</strong> on this server. Please update the port in the template above (e.g. change <code>"{{ installForm.container_port }}:..."</code> to a free port like <code>"9080:..."</code>) to avoid collision.</span>
+              </div>
+
               <div>
                 <label class="label text-xs font-semibold">Host Installation Directory</label>
                 <input v-model="installForm.path" required type="text" class="input input-bordered w-full"
-                  placeholder="/opt/panel17/apps" />
+                  placeholder="/var/www" />
+                <p class="text-[10px] text-base-content/50 mt-1">
+                  Files will be deployed to: <span class="font-mono">{{ installForm.path }}/{{ ingressMode === 'domain' && installForm.domain ? installForm.domain : (installForm.appName || 'app') }}</span>
+                </p>
               </div>
             </div>
 
-
-
-            <!-- Application Variables -->
-            <div v-if="requirements.variables && requirements.variables.length" class="space-y-4">
+            <!-- Application Variables (Only for Predefined Manifest Apps) -->
+            <div v-if="slug !== 'custom' && requirements.variables && requirements.variables.length" class="space-y-4">
               <h3 class="text-sm font-semibold text-base-content border-b border-base-200 pb-2">Environment
                 Configuration</h3>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -157,22 +291,45 @@
               </div>
             </div>
 
-            <!-- Custom Host Port (Advanced) -->
-            <div class="collapse collapse-arrow border border-base-300 bg-base-100 rounded-xl">
-              <input type="checkbox" />
-              <div class="collapse-title text-xs font-semibold text-base-content/60">
-                Advanced Network Port Settings
+            <!-- Custom Environment Variables & Profiles (For Custom Container Apps) -->
+            <div v-if="slug === 'custom'" class="space-y-4">
+              <div class="flex items-center justify-between border-b border-base-200 pb-2">
+                <h3 class="text-sm font-semibold text-base-content flex items-center gap-2">
+                  <Icon name="mdi:code-json" class="text-primary" />
+                  Environment Variables (.env)
+                </h3>
+                <span v-if="gitInspectResult?.envExample" class="badge badge-sm badge-success gap-1">
+                  <Icon name="mdi:check" size="12" /> .env.example loaded
+                </span>
               </div>
-              <div class="collapse-content space-y-4">
-                <div class="max-w-xs">
-                  <label class="label text-xs font-semibold">Custom Host Port Mapping</label>
-                  <p class="text-[10px] text-base-content/50 mb-2">Leave blank to let the panel auto-allocate a free
-                    port (9000-10000).</p>
-                  <input v-model="installForm.vars.APP_PORT" type="text" class="input input-sm input-bordered w-full"
-                    placeholder="e.g. 9090" />
+
+              <div>
+                <p class="text-xs text-base-content/60 mb-2">Define custom environment variables passed into the container stack (.env format).</p>
+                <textarea v-model="installForm.env_content"
+                  class="textarea textarea-bordered w-full font-mono text-xs h-32"
+                  placeholder="PORT=8080&#10;DATABASE_URL=postgres://user:pass@db:5432/app&#10;SECRET_KEY=your-secret-key"></textarea>
+              </div>
+
+              <!-- Compose Profiles (Optional) -->
+              <div v-if="(customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose')" class="space-y-2 pt-2">
+                <label class="label text-xs font-semibold p-0">Active Compose Profiles (Optional)</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input v-model="installForm.profiles" type="text"
+                    class="input input-sm input-bordered w-full max-w-sm"
+                    placeholder="e.g. seed, worker (comma-separated)" />
+                  <div v-if="detectedProfiles.length" class="flex items-center gap-1.5 text-xs text-base-content/60">
+                    <span>Detected:</span>
+                    <button v-for="prof in detectedProfiles" :key="prof" type="button" @click="addProfile(prof)"
+                      class="badge badge-outline badge-primary hover:badge-neutral cursor-pointer text-xs">
+                      + {{ prof }}
+                    </button>
+                  </div>
                 </div>
+                <p class="text-[10px] text-base-content/50">Services tagged with profiles (e.g. database seeders) will only start when listed here.</p>
               </div>
             </div>
+
+
 
             <!-- Submit buttons -->
             <div class="flex justify-between border-t border-base-200 pt-6">
@@ -192,29 +349,50 @@
         <div v-else-if="step === 2" class="card bg-base-100 shadow-xl border border-base-300 p-6 sm:p-8 space-y-6">
           <div>
             <h2 class="text-xl font-bold text-base-content">Deployment Review</h2>
-            <p class="text-xs text-base-content/60 mt-1">Review the configurations before initiating podman-compose up.
+            <p class="text-xs text-base-content/60 mt-1">Review the configurations before initiating Docker Compose deployment.
             </p>
           </div>
 
           <div class="bg-base-200 rounded-xl p-5 space-y-3 text-sm">
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
               <span class="font-semibold text-base-content/60">Application:</span>
-              <span class="col-span-2 font-medium text-base-content">{{ slug === 'custom' ? `Custom (${customMode})` :
-                requirements.app }}</span>
+              <span class="col-span-2 font-medium text-base-content">
+                <template v-if="slug === 'custom'">
+                  <span v-if="customSource === 'git'">
+                    Git ({{ gitBuildMode === 'compose' ? 'Docker Compose' : 'Dockerfile' }})
+                  </span>
+                  <span v-else-if="directMode === 'image'">
+                    Docker Image ({{ installForm.image }})
+                  </span>
+                  <span v-else>
+                    Custom Docker Compose
+                  </span>
+                </template>
+                <template v-else>
+                  {{ requirements.app }}
+                </template>
+              </span>
             </div>
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
-              <span class="font-semibold text-base-content/60">Routing Domain:</span>
-              <span class="col-span-2 font-mono text-primary font-bold">{{ installForm.domain }}</span>
+              <span class="font-semibold text-base-content/60">Network Ingress:</span>
+              <span class="col-span-2 font-mono text-primary font-bold">
+                {{ installForm.domain ? installForm.domain : `Direct TCP/IP (Port ${installForm.container_port || 'Auto'})` }}
+              </span>
             </div>
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
               <span class="font-semibold text-base-content/60">Host Directory:</span>
-              <span class="col-span-2 font-mono text-base-content">{{ installForm.path }}/{{ installForm.domain
-              }}</span>
+              <span class="col-span-2 font-mono text-base-content">
+                {{ installForm.path }}/{{ installForm.domain || installForm.appName }}
+              </span>
             </div>
 
-            <div class="grid grid-cols-3 gap-2" v-if="installForm.vars.APP_PORT">
-              <span class="font-semibold text-base-content/60">Allocated Host Port:</span>
-              <span class="col-span-2 font-mono text-base-content">{{ installForm.vars.APP_PORT }}</span>
+            <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2" v-if="installForm.container_port">
+              <span class="font-semibold text-base-content/60">{{ installForm.domain ? 'Target Proxy Port:' : 'Direct Service Port:' }}</span>
+              <span class="col-span-2 font-mono text-base-content">{{ installForm.container_port }}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2" v-if="installForm.profiles">
+              <span class="font-semibold text-base-content/60">Active Profiles:</span>
+              <span class="col-span-2 font-mono text-primary font-bold">{{ installForm.profiles }}</span>
             </div>
           </div>
 
@@ -296,7 +474,14 @@ const slug = route.params.slug;
 const loading = ref(true);
 const error = ref('');
 const step = ref(1);
-const customMode = ref('image'); // image, compose, git
+const ingressMode = ref('domain'); // domain, direct
+const customSource = ref('git'); // git, direct
+const directMode = ref('image'); // image, compose
+const gitInspectLoading = ref(false);
+const gitInspectError = ref('');
+const gitInspectResult = ref(null);
+const gitBuildMode = ref('dockerfile'); // dockerfile, compose
+const detectedProfiles = ref([]);
 
 const requirements = ref({});
 const deploying = ref(false);
@@ -309,7 +494,7 @@ useHead({
 });
 
 const installForm = ref({
-  path: '/opt/panel17/apps',
+  path: '/var/www',
   domain: '',
   appName: '',
   vars: {},
@@ -319,7 +504,9 @@ const installForm = ref({
   // custom UI
   image: '',
   compose_template: '',
-  container_port: 80
+  container_port: 80,
+  env_content: '',
+  profiles: ''
 });
 
 onMounted(() => {
@@ -354,13 +541,102 @@ const loadManifestRequirements = async () => {
   }
 };
 
+const inspectGitRepo = async () => {
+  if (!installForm.value.gitRepo) {
+    useNuxtApp().$toast?.error("Please enter a Git repository URL first");
+    return;
+  }
+  try {
+    gitInspectLoading.value = true;
+    gitInspectError.value = '';
+    gitInspectResult.value = null;
+
+    const res = await useNuxtApp().$axiosApi.post('/containerapps/inspect-git', {
+      gitRepo: installForm.value.gitRepo,
+      gitBranch: installForm.value.gitBranch
+    });
+
+    if (res.data?.success) {
+      gitInspectResult.value = res.data;
+      if (res.data.hasCompose) {
+        gitBuildMode.value = 'compose';
+        installForm.value.compose_template = res.data.composeFile || '';
+        if (res.data.detectedPort) {
+          installForm.value.container_port = res.data.detectedPort;
+        }
+      } else if (res.data.hasDockerfile) {
+        gitBuildMode.value = 'dockerfile';
+        installForm.value.compose_template = '';
+      } else {
+        gitBuildMode.value = 'dockerfile';
+      }
+
+      if (res.data.envExample) {
+        installForm.value.env_content = res.data.envExample;
+      }
+      if (res.data.detectedProfiles && res.data.detectedProfiles.length) {
+        detectedProfiles.value = res.data.detectedProfiles;
+      }
+      useNuxtApp().$toast?.success("Repository inspected successfully!");
+    } else {
+      throw new Error(res.data?.error || "Failed to inspect repository");
+    }
+  } catch (err) {
+    const errMsg = err.response?.data?.error || err.message || "Git inspection failed";
+    gitInspectError.value = errMsg;
+    useNuxtApp().$toast?.error(errMsg);
+  } finally {
+    gitInspectLoading.value = false;
+  }
+};
+
+const setDirectMode = (mode) => {
+  directMode.value = mode;
+  if (mode === 'image') {
+    installForm.value.container_port = 80;
+  }
+};
+
+watch(customSource, (newVal) => {
+  if (newVal === 'direct' && directMode.value === 'image') {
+    installForm.value.container_port = 80;
+  } else if (newVal === 'git' && gitInspectResult.value?.detectedPort) {
+    installForm.value.container_port = gitInspectResult.value.detectedPort;
+  }
+});
+
+const addProfile = (profile) => {
+  const current = installForm.value.profiles ? installForm.value.profiles.split(',').map(s => s.trim()).filter(Boolean) : [];
+  if (!current.includes(profile)) {
+    current.push(profile);
+    installForm.value.profiles = current.join(', ');
+  }
+};
+
 const goToSummary = () => {
+  if (ingressMode.value === 'direct') {
+    installForm.value.domain = '';
+  } else if (!installForm.value.domain) {
+    installForm.value.domain = `${installForm.value.appName || 'app'}.localhost`;
+  }
+
   // Sync custom deployment methods
   if (slug === 'custom') {
-    if (customMode.value === 'git') {
+    if (customSource.value === 'git') {
       installForm.value.deploymentMethod = 'git';
+      installForm.value.image = '';
+      if (gitBuildMode.value === 'dockerfile') {
+        installForm.value.compose_template = '';
+      }
     } else {
       installForm.value.deploymentMethod = 'none';
+      installForm.value.gitRepo = '';
+      installForm.value.gitBranch = '';
+      if (directMode.value === 'image') {
+        installForm.value.compose_template = '';
+      } else {
+        installForm.value.image = '';
+      }
     }
   }
   step.value = 2;
@@ -385,7 +661,7 @@ const launchDeployment = async () => {
 
     if (response.data.success) {
       deployStatus.value = 'success';
-      stepsLogs.value = response.data.steps || [{ name: "Podman compose deployment", output: "Container deployed successfully" }];
+      stepsLogs.value = response.data.steps || [{ name: "Docker compose deployment", output: "Container deployed successfully" }];
       useNuxtApp().$toast?.success("Container stack deployed successfully!");
     } else {
       deployStatus.value = 'error';

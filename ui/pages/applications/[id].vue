@@ -73,6 +73,21 @@
 					/>
 					Update
 				</button>
+
+				<button 
+						v-if="application.domain"
+						@click="republishWebConfig()"
+						:disabled="webConfigLoading"
+						class="px-4 py-2 btn btn-outline btn-secondary rounded flex items-center gap-2 disabled:opacity-50"
+						title="Republish and reload web server configuration (Caddy/Nginx)"
+				>
+					<Icon 
+							:name="webConfigLoading ? 'mdi:loading' : 'mdi:web-sync'" 
+							:size="16" 
+							:class="webConfigLoading ? 'animate-spin' : ''" 
+					/>
+					Republish Web Config
+				</button>
 				
 				<button 
 						@click="showDeleteDialog = true"
@@ -135,12 +150,12 @@
 
 				<!-- Path & Domain -->
 				<div class="card p-4 bg-base-200">
-					<h3 class="font-semibold text-base-content mb-3">Location</h3>
+					<h3 class="font-semibold text-base-content mb-3">Location & Ingress</h3>
 					<div class="space-y-2 text-sm">
 						<div>
-							<span class="text-base-content/60 block mb-1">Domain:</span>
+							<span class="text-base-content/60 block mb-1">Ingress Endpoint:</span>
 							<p class="text-base-content/80 font-mono bg-base-300 p-2 rounded">
-								{{ application.domain || 'Not configured' }}
+								{{ application.domain || 'Direct TCP/IP Service' }}
 							</p>
 						</div>
 						<div>
@@ -434,6 +449,7 @@ const logs = ref([])
 const loading = ref(true)
 const statusLoading = ref(false)
 const updateLoading = ref(false)
+const webConfigLoading = ref(false)
 const logsLoading = ref(false)
 const filesLoading = ref(false)
 const deleteLoading = ref(false)
@@ -673,6 +689,32 @@ const updateApp = async () => {
 	}
 }
 
+const republishWebConfig = async () => {
+	if (!application.value || webConfigLoading.value) return
+
+	webConfigLoading.value = true
+	try {
+		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/republish-webconfig`)
+		
+		if (response.data.success) {
+			snackbar.add({
+				type: "success",
+				text: response.data.message || "Web configuration republished and reloaded successfully"
+			})
+		} else {
+			throw new Error(response.data.message || response.data.error || "Failed to republish web configuration")
+		}
+	} catch (error) {
+		console.error('Failed to republish web configuration:', error)
+		snackbar.add({
+			type: "error",
+			text: error.response?.data?.details || error.response?.data?.error || error.message || "Failed to republish web configuration"
+		})
+	} finally {
+		webConfigLoading.value = false
+	}
+}
+
 const deleteApplication = async () => {
 	if (!application.value || deleteLoading.value) return
 
@@ -777,7 +819,9 @@ const getAppIcon = (provider) => {
 		'ghost': 'skill-icons:ghost',
 		'static': 'mdi:language-html5',
 		'umami': 'skill-icons:javascript',
-		'erpnext': 'skill-icons:javascript'
+		'erpnext': 'skill-icons:javascript',
+		'custom': 'skill-icons:docker',
+		'docker': 'skill-icons:docker',
 	}
 	return iconMap[provider?.toLowerCase()] || 'mdi:application-outline'
 }

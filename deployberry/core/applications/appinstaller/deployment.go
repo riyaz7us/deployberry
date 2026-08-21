@@ -82,34 +82,27 @@ func deployGitMulti(deploy manifest.Deploy, deployPath string, vars map[string]s
 		branch = shell.SubstituteVars(deploy.Git.Branch, vars)
 	}
 
-	// No redundant source declaration
 	// Check if directory is already a git repo
 	if _, err := os.Stat(filepath.Join(deployPath, ".git")); err == nil {
 		// Repository exists, pull latest changes
-		result := files.GitPull(files.GitOperation{Path: deployPath})
+		result := files.GitPull(files.GitOperation{Path: deployPath, Branch: branch})
 		if !result.Success {
 			return fmt.Errorf("git pull failed: %s", result.Error)
 		}
 		return nil
 	}
 
-	// Fresh clone
-	args := []string{"-c", "safe.directory=*", "clone", "--single-branch"}
-	if branch != "" {
-		args = append(args, "-b", branch)
-	}
-
+	blobless := false
 	if deploy.Git != nil && deploy.Git.Blobless {
-		args = append(args, "--filter=blob:none")
+		blobless = true
 	}
 
-	args = append(args, source, deployPath)
-
-	cmd := exec.Command("git", args...)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone failed: %w, output: %s", err, string(output))
-	}
-	return nil
+	return files.GitClone(files.GitCloneOptions{
+		Repo:      source,
+		Branch:    branch,
+		TargetDir: deployPath,
+		Blobless:  blobless,
+	})
 }
 
 // deployUploadMulti handles upload deployment with folder/zip support

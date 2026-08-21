@@ -2,6 +2,7 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +18,16 @@ type GitOperation struct {
 	Branch  string `json:"branch,omitempty"`          // optional branch for pull operations
 	Remote  string `json:"remote,omitempty"`          // optional remote name (default: origin)
 	Message string `json:"message,omitempty"`         // optional commit message for stash
+}
+
+// GitCloneOptions configures a git clone operation
+type GitCloneOptions struct {
+	Repo      string
+	Branch    string
+	TargetDir string
+	Depth     int             // 0 for full history, > 0 for shallow clone (e.g. 1)
+	Blobless  bool            // --filter=blob:none
+	Context   context.Context // optional context for timeout/cancellation
 }
 
 // GitStatus represents the status of a git repository
@@ -55,6 +66,10 @@ func ExecGit(dir string, args ...string) (string, error) {
 	gitArgs := append([]string{"-c", "safe.directory=*"}, args...)
 	cmd := exec.Command("git", gitArgs...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
+	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -67,6 +82,85 @@ func ExecGit(dir string, args ...string) (string, error) {
 		return strings.TrimSpace(stdout.String()), err
 	}
 	return strings.TrimSpace(stdout.String()), nil
+}
+
+// FormatGitAuthError formats common git authentication and permission errors
+func FormatGitAuthError(err error, output string) error {
+	outStr := strings.TrimSpace(output)
+	if strings.Contains(outStr, "terminal prompts disabled") ||
+		strings.Contains(outStr, "Authentication failed") ||
+		strings.Contains(outStr, "Permission denied (publickey)") ||
+		strings.Contains(outStr, "could not read Username") {
+		return fmt.Errorf("git authentication failed: please ensure your Deployberry SSH Key is added to your Git provider or check repository URL")
+	}
+	if outStr != "" {
+		return fmt.Errorf("%s", outStr)
+	}
+	return err
+}
+
+// GitClone performs a clone operation for permanent repository deployments
+func GitClone(opts GitCloneOptions) error {
+	args := []string{"-c", "safe.directory=*", "clone", "--single-branch"}
+	if opts.Depth > 0 {
+		args = append(args, "--depth", fmt.Sprintf("%d", opts.Depth))
+	}
+	if opts.Branch != "" {
+		args = append(args, "-b", strings.TrimSpace(opts.Branch))
+	}
+	if opts.Blobless {
+		args = append(args, "--filter=blob:none")
+	}
+	args = append(args, strings.TrimSpace(opts.Repo), opts.TargetDir)
+
+	var cmd *exec.Cmd
+	if opts.Context != nil {
+		cmd = exec.CommandContext(opts.Context, "git", args...)
+	} else {
+		cmd = exec.Command("git", args...)
+	}
+
+	cmd.Env = append(os.Environ(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
+	)
+
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		if opts.Context != nil && opts.Context.Err() == context.DeadlineExceeded {
+			return fmt.Errorf("git clone timed out. Please check repository access or network connectivity")
+		}
+		return FormatGitAuthError(err, string(output))
+	}
+
+	return nil
+}
+
+// GitCloneTemp performs a transient shallow clone into a temporary directory for inspection
+func GitCloneTemp(ctx context.Context, repo, branch string) (string, func(), error) {
+	tempDir, err := os.MkdirTemp("", "deployberry-git-*")
+	if err != nil {
+		return "", func() {}, fmt.Errorf("failed to create temporary workspace: %w", err)
+	}
+
+	cleanup := func() {
+		_ = os.RemoveAll(tempDir)
+	}
+
+	opts := GitCloneOptions{
+		Repo:      repo,
+		Branch:    branch,
+		TargetDir: tempDir,
+		Depth:     1,
+		Context:   ctx,
+	}
+
+	if err := GitClone(opts); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+
+	return tempDir, cleanup, nil
 }
 
 // GetGitRepoStatus returns comprehensive git status for a path

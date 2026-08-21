@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,6 +15,9 @@ import (
 	"shared/shell"
 )
 
+// composeStartupDelay gives freshly started containers time to initialize internal services
+const composeStartupDelay = 5 * time.Second
+
 // StepResult tracks the output and status of each executed command
 type StepResult struct {
 	Index  int    `json:"index"`
@@ -23,46 +26,77 @@ type StepResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// IsPortAvailable verifies that a host port is valid, not reserved by proxy, not in DB, and not listening
+func IsPortAvailable(port int) bool {
+	if port <= 0 || port == 80 || port == 443 {
+		return false
+	}
+
+	// 1. Check Deployberry database records
+	var count int64
+	repository.GetDB().Model(&repository.ContainerApp{}).Where("host_port = ?", port).Count(&count)
+	if count > 0 {
+		return false
+	}
+
+	// 2. Check actual host TCP socket
+	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		return false
+	}
+	_ = l.Close()
+
+	return true
+}
+
 // GetFreePort finds an available TCP port on the host in the range 9000-10000
 func GetFreePort() (int, error) {
-	db := repository.GetDB()
 	for port := 9000; port <= 10000; port++ {
-		// 1. Check GORM Database first to prevent conflicts with other configured sites
-		var count int64
-		db.Model(&repository.ContainerApp{}).Where("host_port = ?", port).Count(&count)
-		if count > 0 {
-			continue
+		if IsPortAvailable(port) {
+			return port, nil
 		}
-
-		l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-		if err != nil {
-			continue // Port is in use
-		}
-		l.Close()
-		return port, nil
 	}
 	return 0, fmt.Errorf("no free ports available in range 9000-10000")
 }
 
-
 func writeEnvFile(appPath string, vars map[string]string) error {
 	envPath := filepath.Join(appPath, ".env")
-	var envContent string
-	for k, v := range vars {
-		// Quote the value if it contains spaces to prevent podman-compose parsing errors
-		if strings.Contains(v, " ") {
-			v = fmt.Sprintf("\"%s\"", strings.ReplaceAll(v, "\"", "\\\""))
-		}
-		envContent += fmt.Sprintf("%s=%s\n", k, v)
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
+		keys = append(keys, k)
 	}
-	if err := os.WriteFile(envPath, []byte(envContent), 0600); err != nil {
+	sort.Strings(keys)
+
+	var b strings.Builder
+	for _, k := range keys {
+		v := vars[k]
+		if strings.Contains(v, "\n") || strings.Contains(v, " ") || strings.Contains(v, "\"") {
+			v = fmt.Sprintf("%q", v)
+		}
+		b.WriteString(fmt.Sprintf("%s=%s\n", k, v))
+	}
+	if err := os.WriteFile(envPath, []byte(b.String()), 0600); err != nil {
 		return fmt.Errorf("failed to write .env file: %w", err)
 	}
 	return nil
 }
 
-// RunComposeUp writes the compose file and starts the services via podman-compose
-func RunComposeUp(appPath string, composeContent string, vars map[string]string) error {
+// SanitizeComposeContent removes explicit container_name directives to prevent cross-app container name collisions
+func SanitizeComposeContent(content string) string {
+	var cleanLines []string
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "container_name:") {
+			continue
+		}
+		cleanLines = append(cleanLines, line)
+	}
+	return strings.Join(cleanLines, "\n")
+}
+
+// syncComposeStack substitutes variables, writes docker-compose.yml and .env, then runs the given compose action
+func syncComposeStack(appPath string, composeContent string, vars map[string]string, action string) error {
+	composeContent = SanitizeComposeContent(shell.SubstituteVars(composeContent, vars))
 	composePath := filepath.Join(appPath, "docker-compose.yml")
 	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
 		return fmt.Errorf("failed to write docker-compose.yml: %w", err)
@@ -72,42 +106,34 @@ func RunComposeUp(appPath string, composeContent string, vars map[string]string)
 		return err
 	}
 
-	cmd := fmt.Sprintf("cd %s && podman-compose up -d", shell.EscapeShellArg(appPath))
+	cmd := fmt.Sprintf("cd %s && %s %s", shell.EscapeShellArg(appPath), GetComposeCmd(), action)
 	res := shell.ExecuteCommand(cmd)
 	if !res.Success {
-		return fmt.Errorf("podman-compose up failed: %v\nOutput: %s", res.Error, res.Output)
+		return fmt.Errorf("docker compose failed (%s): %v\nOutput: %s", action, res.Error, res.Output)
 	}
-
 	return nil
 }
 
 // ExecuteInContainer executes a command inside the primary container of the compose stack
 func ExecuteInContainer(appPath string, serviceName string, command string) shell.BashResult {
-	cmdStr := fmt.Sprintf("cd %s && podman-compose exec -T %s sh -c %s",
+	composeCmd := GetComposeCmd()
+	cmdStr := fmt.Sprintf("cd %s && %s exec -T %s sh -c %s",
 		shell.EscapeShellArg(appPath),
+		composeCmd,
 		shell.EscapeShellArg(serviceName),
 		shell.EscapeShellArg(command),
 	)
 	return shell.ExecuteCommand(cmdStr)
 }
 
-// ExecHostWithSubstitute runs a host command after replacing variables
-func ExecHostWithSubstitute(cmdStr string, vars map[string]string) (string, error) {
-	cmdStr = shell.SubstituteVars(cmdStr, vars)
-	res := shell.ExecuteCommand(cmdStr)
-	if !res.Success {
-		return res.Output, res.Error
-	}
-	return res.Output, nil
-}
-
 // RunSourceDeployment fetches the application source code into the APP_PATH before building the container
-func RunSourceDeployment(method string, vars map[string]string) error {
+func RunSourceDeployment(vars map[string]string) error {
 	appPath := vars["APP_PATH"]
 	if err := os.MkdirAll(appPath, 0755); err != nil {
 		return fmt.Errorf("failed to create app directory: %w", err)
 	}
 
+	method := vars["DEPLOYMENT_METHOD"]
 	if method != "git" {
 		return fmt.Errorf("unsupported deployment method: %s", method)
 	}
@@ -118,185 +144,109 @@ func RunSourceDeployment(method string, vars map[string]string) error {
 	}
 	branch := vars["GIT_BRANCH"]
 
-	// If it's already a cloned git repository
+	// If it's already a cloned git repository, pull latest changes
 	if _, err := os.Stat(filepath.Join(appPath, ".git")); err == nil {
-		result := files.GitPull(files.GitOperation{Path: appPath})
+		result := files.GitPull(files.GitOperation{Path: appPath, Branch: branch})
 		if !result.Success {
 			return fmt.Errorf("git pull failed: %s", result.Error)
 		}
 		return nil
 	}
 
-	args := []string{"-c", "safe.directory=*", "clone", "--single-branch"}
-	if branch != "" {
-		args = append(args, "-b", branch)
-	}
-	args = append(args, source, appPath)
-
-	cmd := exec.Command("git", args...)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone failed: %w, output: %s", err, string(output))
-	}
-
-	return nil
+	return files.GitClone(files.GitCloneOptions{
+		Repo:      source,
+		Branch:    branch,
+		TargetDir: appPath,
+		Depth:     1,
+	})
 }
 
-// RunInstall executes the compose installation and steps
-func RunInstall(m *manifest.Manifest, vars map[string]string, containerName string) ([]StepResult, error) {
+// executeSteps runs a series of step definitions on the host or inside a container service
+func executeSteps(steps []manifest.Step, vars map[string]string, appPath string, defaultService string, phaseName string) ([]StepResult, error) {
 	var results []StepResult
+	for i, step := range steps {
+		stepRunSubbed := shell.SubstituteVars(step.Run, vars)
+		var output string
+		var err error
+
+		if step.RunOnHost {
+			res := shell.ExecuteCommand(stepRunSubbed)
+			output = res.Output
+			if !res.Success {
+				err = fmt.Errorf("%s step '%s' failed on host: %v", phaseName, step.Name, res.Error)
+			}
+		} else {
+			targetService := defaultService
+			if step.Service != "" {
+				targetService = step.Service
+			}
+			res := ExecuteInContainer(appPath, targetService, stepRunSubbed)
+			output = res.Output
+			if !res.Success {
+				err = fmt.Errorf("%s step '%s' failed inside container service '%s': %v", phaseName, step.Name, targetService, res.Error)
+			}
+		}
+
+		var errMsg string
+		if err != nil {
+			errMsg = err.Error()
+		}
+		results = append(results, StepResult{
+			Index:  i,
+			Name:   step.Name,
+			Output: output,
+			Error:  errMsg,
+		})
+		if err != nil {
+			return results, err
+		}
+	}
+	return results, nil
+}
+
+// RunLifecycle fetches sources if configured, syncs the compose stack, and runs the phase steps.
+// When update is true the stack is recreated with fresh images and update steps are executed.
+func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]string, containerName string, update bool) ([]StepResult, error) {
 	appPath := vars["APP_PATH"]
 
 	// 1. Fetch source repository if configured
-	deployMethod := vars["DEPLOYMENT_METHOD"]
-	if deployMethod == "git" {
-		if err := RunSourceDeployment("git", vars); err != nil {
-			return results, fmt.Errorf("source deployment failed: %w", err)
+	if vars["DEPLOYMENT_METHOD"] == "git" {
+		if err := RunSourceDeployment(vars); err != nil {
+			return nil, fmt.Errorf("source deployment failed: %w", err)
 		}
 	}
 
-	// 2. Write docker-compose.yml and start container stack
-	composeContent := shell.SubstituteVars(m.ComposeTemplate, vars)
-	if err := RunComposeUp(appPath, composeContent, vars); err != nil {
-		return results, fmt.Errorf("failed to start compose stack: %w", err)
+	// 2. Write docker-compose.yml/.env and bring the stack up
+	action := "up -d --build"
+	if update {
+		composeCmd := GetComposeCmd()
+		action = fmt.Sprintf("down && %s pull && %s up -d --build", composeCmd, composeCmd)
+	}
+	if err := syncComposeStack(appPath, composeContent, vars, action); err != nil {
+		return nil, fmt.Errorf("failed to start compose stack: %w", err)
 	}
 
-	// Wait 5 seconds for containers to initialize and start their internal services
-	time.Sleep(5 * time.Second)
+	// Allow containers to initialize their internal services before running steps
+	time.Sleep(composeStartupDelay)
 
-	// 3. Install Steps
-	for i, step := range m.Install {
-		stepRunSubbed := shell.SubstituteVars(step.Run, vars)
-		var output string
-		var err error
-
-		if step.RunOnHost {
-			output, err = ExecHostWithSubstitute(stepRunSubbed, vars)
-			var errMsg string
-			if err != nil {
-				errMsg = err.Error()
-			}
-			results = append(results, StepResult{
-				Index:  i,
-				Name:   step.Name,
-				Output: output,
-				Error:  errMsg,
-			})
-			if err != nil {
-				return results, fmt.Errorf("step '%s' failed on host: %w", step.Name, err)
-			}
-		} else {
-			targetService := containerName
-			if step.Service != "" {
-				targetService = step.Service
-			}
-			res := ExecuteInContainer(appPath, targetService, stepRunSubbed)
-			var errMsg string
-			if res.Error != nil {
-				errMsg = res.Error.Error()
-			}
-			results = append(results, StepResult{
-				Index:  i,
-				Name:   step.Name,
-				Output: res.Output,
-				Error:  errMsg,
-			})
-			if !res.Success {
-				return results, fmt.Errorf("step '%s' failed inside container service '%s': %v", step.Name, targetService, res.Error)
-			}
-		}
+	// 3. Run phase steps
+	steps, phase := m.Install, "install"
+	if update {
+		steps, phase = m.Update, "update"
 	}
-
-	return results, nil
+	return executeSteps(steps, vars, appPath, containerName, phase)
 }
 
-// RunUpdate executes update lifecycle inside compose stack
-func RunUpdate(m *manifest.Manifest, vars map[string]string, composeContent string, containerName string) ([]StepResult, error) {
-	var results []StepResult
-	appPath := vars["APP_PATH"]
-
-	// 1. Fetch latest source repository if configured
-	deployMethod := vars["DEPLOYMENT_METHOD"]
-	if deployMethod == "git" {
-		if err := RunSourceDeployment("git", vars); err != nil {
-			return results, fmt.Errorf("source deployment failed during update: %w", err)
-		}
-	}
-
-	// 2. Write the potentially updated docker-compose.yml and .env files
-	composePath := filepath.Join(appPath, "docker-compose.yml")
-	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
-		return results, fmt.Errorf("failed to write docker-compose.yml during update: %w", err)
-	}
-	if err := writeEnvFile(appPath, vars); err != nil {
-		return results, err
-	}
-
-	// Pull new images and restart container stack
-	cmd := fmt.Sprintf("cd %s && podman-compose down && podman-compose pull && podman-compose up -d --build", shell.EscapeShellArg(appPath))
-	res := shell.ExecuteCommand(cmd)
-	if !res.Success {
-		return results, fmt.Errorf("failed to pull/restart containers: %v\nOutput: %s", res.Error, res.Output)
-	}
-
-	time.Sleep(5 * time.Second)
-
-	for i, step := range m.Update {
-		stepRunSubbed := shell.SubstituteVars(step.Run, vars)
-		var output string
-		var err error
-
-		if step.RunOnHost {
-			output, err = ExecHostWithSubstitute(stepRunSubbed, vars)
-			var errMsg string
-			if err != nil {
-				errMsg = err.Error()
-			}
-			results = append(results, StepResult{
-				Index:  i,
-				Name:   step.Name,
-				Output: output,
-				Error:  errMsg,
-			})
-			if err != nil {
-				return results, fmt.Errorf("update step '%s' failed on host: %w", step.Name, err)
-			}
-		} else {
-			targetService := containerName
-			if step.Service != "" {
-				targetService = step.Service
-			}
-			res := ExecuteInContainer(appPath, targetService, stepRunSubbed)
-			var errMsg string
-			if res.Error != nil {
-				errMsg = res.Error.Error()
-			}
-			results = append(results, StepResult{
-				Index:  i,
-				Name:   step.Name,
-				Output: res.Output,
-				Error:  errMsg,
-			})
-			if !res.Success {
-				return results, fmt.Errorf("update step '%s' failed inside container service '%s': %v", step.Name, targetService, res.Error)
-			}
-		}
-	}
-
-	return results, nil
-}
-
-// RunDelete shuts down podman-compose services and cleans up local directories
-func RunDelete(m *manifest.Manifest, vars map[string]string, containerName string) error {
-	appPath := vars["APP_PATH"]
-
-	// 1. Shut down compose stack and drop volumes
-	cmd := fmt.Sprintf("cd %s && podman-compose down -v", shell.EscapeShellArg(appPath))
+// RunDelete shuts down compose services and removes the application directory
+func RunDelete(appPath string) error {
+	composeCmd := GetComposeCmd()
+	cmd := fmt.Sprintf("cd %s && %s down -v", shell.EscapeShellArg(appPath), composeCmd)
 	shell.ExecuteCommand(cmd)
 
-	// 2. Remove files
 	if appPath != "" && appPath != "/" {
-		shell.ExecuteCommand(fmt.Sprintf("rm -rf %s", shell.EscapeShellArg(appPath)))
+		if err := os.RemoveAll(appPath); err != nil {
+			return fmt.Errorf("failed to remove app directory: %w", err)
+		}
 	}
-
 	return nil
 }

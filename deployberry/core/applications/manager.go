@@ -9,6 +9,7 @@ import (
 	"deployberry/core/applications/appinstaller"
 	"containerapps"
 	"shared/repository"
+	"shared/webservers"
 
 	"github.com/gin-gonic/gin"
 )
@@ -170,10 +171,10 @@ func GetApplication(c *gin.Context) {
 	var appProcessManager string
 	var commands = make(map[string]interface{})
 
-	if app.Language == "podman" {
-		appDescription = "Containerized application managed by Podman Compose"
+	if app.Language == "docker" || app.Language == "podman" {
+		appDescription = "Containerized application managed by Docker Compose"
 		appWebserver = "proxy"
-		appProcessManager = "podman-compose"
+		appProcessManager = "docker-compose"
 
 		if app.Provider != "custom" {
 			cappManifest, err := containerapps.FetchManifest(app.Provider)
@@ -370,7 +371,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 			return
 		}
 
-		if app.Language == "podman" {
+		if app.Language == "docker" || app.Language == "podman" {
 			output, err := containerapps.RunContainerLifecycleCommand(&app, commandName)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
@@ -460,7 +461,7 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
-	if app.Language == "podman" {
+	if app.Language == "docker" || app.Language == "podman" {
 		if err := containerapps.DeleteContainerAppInternal(&app); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error":   "Failed to delete container app",
@@ -533,7 +534,7 @@ func UpdateApplicationManifest(c *gin.Context) {
 		return
 	}
 
-	if app.Language == "podman" {
+	if app.Language == "docker" || app.Language == "podman" {
 		steps, err := containerapps.UpdateContainerAppInternal(&app)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
@@ -542,6 +543,7 @@ func UpdateApplicationManifest(c *gin.Context) {
 			})
 			return
 		}
+		_ = ConfigureAppWebserver(&app)
 		app.UpdatedAt = time.Now()
 		db.Save(&app)
 
@@ -581,7 +583,7 @@ func UpdateApplicationManifest(c *gin.Context) {
 		return
 	}
 
-	// Update timestamp
+	_ = ConfigureAppWebserver(&app)
 	app.UpdatedAt = time.Now()
 	db.Save(&app)
 
@@ -614,7 +616,7 @@ func RunApplicationCommand(c *gin.Context) {
 		return
 	}
 
-	if app.Language == "podman" {
+	if app.Language == "docker" || app.Language == "podman" {
 		output, err := containerapps.RunContainerAppCommandInternal(&app, req.Command, req.Args)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
@@ -684,7 +686,7 @@ func GetApplicationLogs(c *gin.Context) {
 		return
 	}
 
-	if app.Language == "podman" {
+	if app.Language == "docker" || app.Language == "podman" {
 		output, err := containerapps.GetContainerAppLogsInternal(&app, c.Query("lines"))
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
@@ -798,3 +800,77 @@ func ListEditableFiles(c *gin.Context) {
 		"files":   manifest.EditableFiles,
 	})
 }
+
+// ConfigureAppWebserver builds and applies the web server configuration for an application
+func ConfigureAppWebserver(app *repository.Application) error {
+	if app.Domain == "" {
+		return nil // Direct IP / domainless service, no web server config required
+	}
+
+	var webCfg webservers.WebConfig
+
+	if app.Language == "docker" || app.Language == "podman" {
+		db := repository.GetDB()
+		var containerApp repository.ContainerApp
+		if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
+			return fmt.Errorf("container metadata not found: %w", err)
+		}
+
+		webCfg = webservers.WebConfig{
+			Domain:          app.Domain,
+			RootPath:        app.Path,
+			PHPVersion:      "",
+			EnableGzip:      true,
+			EnableCache:     true,
+			ReverseProxyURL: fmt.Sprintf("http://127.0.0.1:%d", containerApp.HostPort),
+		}
+	} else {
+		manifest, err := appinstaller.FetchManifest(app.Provider)
+		if err != nil {
+			return fmt.Errorf("failed to fetch manifest: %w", err)
+		}
+
+		var vars map[string]string
+		if app.Variables != "" {
+			_ = json.Unmarshal([]byte(app.Variables), &vars)
+		}
+		if vars == nil {
+			vars = make(map[string]string)
+		}
+
+		webCfg = appinstaller.BuildWebConfig(manifest, app.Path, app.Domain, vars)
+	}
+
+	return webservers.CreateWebConfigs(webCfg)
+}
+
+// RepublishApplicationWebConfig handles the endpoint to regenerate and deploy web server configs
+func RepublishApplicationWebConfig(c *gin.Context) {
+	appID := c.Param("id")
+
+	db := repository.GetDB()
+	var app repository.Application
+	if err := db.Where("id = ?", appID).First(&app).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
+		return
+	}
+
+	if app.Domain == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This application has no domain configured (Direct TCP/IP service)"})
+		return
+	}
+
+	if err := ConfigureAppWebserver(&app); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to republish web server configuration",
+			"details": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Web server configuration republished and reloaded successfully",
+	})
+}
+
