@@ -336,6 +336,7 @@ func GetRequirementsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success":    true,
 		"app":        m.DisplayName,
+		"icon":       m.Icon,
 		"runtime":    runtimeReq,
 		"runtimes":   runtimeReqs,
 		"database":   databaseReq,

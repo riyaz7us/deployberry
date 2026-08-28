@@ -71,10 +71,38 @@ func (r *Runner) RunAction(m *manifest.SystemManifest, actionName string) ([]Sys
 		block = m.Install
 	case "uninstall":
 		block = m.Uninstall
-	case "activate":
-		block = m.Activate
-	case "deactivate":
-		block = m.Deactivate
+	case "activate", "start":
+		if customBlock, exists := m.Commands[actionName]; exists {
+			block = customBlock
+		} else {
+			block = m.Activate
+		}
+	case "deactivate", "stop":
+		if customBlock, exists := m.Commands[actionName]; exists {
+			block = customBlock
+		} else {
+			block = m.Deactivate
+		}
+	case "restart", "reload":
+		if customBlock, exists := m.Commands[actionName]; exists {
+			block = customBlock
+		} else {
+			svcs := m.Activate.Services
+			if len(svcs) == 0 {
+				svcs = m.Install.Services
+			}
+			if len(svcs) == 0 && m.Name != "" {
+				svcs = []manifest.Service{{Name: m.Name}}
+			}
+			actionSvcs := make([]manifest.Service, len(svcs))
+			for i, s := range svcs {
+				actionSvcs[i] = s
+				actionSvcs[i].Action = actionName
+			}
+			block = manifest.ActionBlock{
+				Services: actionSvcs,
+			}
+		}
 	default:
 		// Check custom commands
 		if customBlock, exists := m.Commands[actionName]; exists {

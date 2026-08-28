@@ -4,7 +4,7 @@
       <!-- Header -->
       <div class="text-center mb-8">
         <div class="flex items-center justify-center gap-3 mb-4">
-          <Icon :name="manifest?.icon || 'mdi:package-variant'" size="48" class="text-primary" />
+          <Icon :name="requirements?.icon || 'mdi:package-variant'" size="48" class="text-primary" />
           <h1 class="text-3xl font-bold text-base-content">{{ requirements.app || slug }} Installation</h1>
         </div>
         <p class="text-base-content/60">Set up your application with automatic dependency management</p>
@@ -244,7 +244,6 @@ const slug = route.params.slug;
 const loading = ref(true);
 const error = ref('');
 const requirements = ref({});
-const appManifest = ref({});
 const installing = ref(false);
 const installStatus = ref(null);
 const step = ref(1);

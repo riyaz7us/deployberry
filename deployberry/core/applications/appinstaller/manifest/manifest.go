@@ -12,6 +12,7 @@ type Manifest struct {
 	DisplayName    string          `yaml:"display_name"`
 	Description    string          `yaml:"description"`
 	Version        string          `yaml:"version"`
+	Icon           string          `yaml:"icon"`
 	Tags           []string        `yaml:"tags"`
 	Runtime        []Runtime       `yaml:"runtime"`
 	SystemPackages []SystemPackage `yaml:"system_packages"`

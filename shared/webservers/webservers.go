@@ -167,9 +167,9 @@ func ActionWebserver(c *gin.Context, serverName string, action string) {
 	db := repository.GetDB()
 	if action == "uninstall" {
 		db.Where("type = ?", serverName).Delete(&repository.WebServer{})
-	} else if action == "activate" {
+	} else if action == "activate" || action == "start" || action == "restart" || action == "reload" {
 		db.Model(&repository.WebServer{}).Where("type = ?", serverName).Update("active", true)
-	} else if action == "deactivate" {
+	} else if action == "deactivate" || action == "stop" {
 		db.Model(&repository.WebServer{}).Where("type = ?", serverName).Update("active", false)
 	}
 
