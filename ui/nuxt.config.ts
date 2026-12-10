@@ -41,12 +41,6 @@ export default defineNuxtConfig({
       ],
       link: [
         { rel: "icon", type: "image/png", href: "/icon.png" },
-        { rel: "preconnect", href: "https://fonts.googleapis.com" },
-        { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
-        {
-          rel: "stylesheet",
-          href: "https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap",
-        },
       ],
       script: [
         //{ hid: "stripe", src: "https://js.stripe.com/v3/", defer: true, async: true },
@@ -73,17 +67,14 @@ export default defineNuxtConfig({
   },
 
   modules: [
-    "@nuxtjs/google-fonts",
+    "@nuxt/fonts",
     "nuxt-snackbar",
     "@pinia/nuxt", //"@vite-pwa/nuxt",
     "@nuxt/icon",
   ],
-  googleFonts: {
-    families: {
-      "Open Sans": [300, 400, 500, 600, 700, 800],
-    },
-    subsets: ["latin"],
-    display: "swap",
+  // Downloaded at build time and served by the panel itself
+  fonts: {
+    families: [{ name: "Open Sans", provider: "google", weights: ["300 800"], styles: ["normal", "italic"], subsets: ["latin"], global: true }],
   },
   compatibilityDate: "2024-11-04",
   vite: {

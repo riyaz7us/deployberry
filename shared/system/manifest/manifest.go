@@ -6,7 +6,7 @@ import (
 	"shared/system/manifests"
 	"text/template"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // SystemManifest represents the declarative structure for system runtimes and servers.
