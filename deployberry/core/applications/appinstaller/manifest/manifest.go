@@ -184,6 +184,11 @@ func (s Step) ProcessAction() string {
 	return s.Pmc
 }
 
+// IsEmpty reports whether the step does nothing, for example because its action is misspelled.
+func (s Step) IsEmpty() bool {
+	return s.Run == "" && s.ProcessAction() == "" && !s.RestartProcess && s.CreateWebProxy == nil && s.DeleteWebProxy == ""
+}
+
 // AsStep returns the parts of a command that it shares with install and update steps.
 func (c Cmd) AsStep() Step {
 	return Step{

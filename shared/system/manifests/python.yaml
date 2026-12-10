@@ -81,7 +81,11 @@ install:
     - label: "Install pyenv (Python Version Manager)"
       type: cmd
       command: bash
-      args: ["-c", "export PYENV_ROOT=\"/usr/local/pyenv\" && if ! command -v pyenv &> /dev/null && [ ! -d \"$PYENV_ROOT\" ]; then curl -sSL https://pyenv.run | bash && chmod -R 777 $PYENV_ROOT; fi"]
+      args: ["-c", "export PYENV_ROOT=\"/usr/local/pyenv\" && if ! command -v pyenv &> /dev/null && [ ! -d \"$PYENV_ROOT\" ]; then curl -sSL https://pyenv.run | bash; fi"]
+    - label: "Make pyenv readable for apps, writable only for root"
+      type: cmd
+      command: bash
+      args: ["-c", "if [ -d /usr/local/pyenv ]; then chmod -R u+rwX,go+rX,go-w /usr/local/pyenv; fi"]
     - label: "Install Python version {{.Version}} via pyenv"
       type: cmd
       command: bash

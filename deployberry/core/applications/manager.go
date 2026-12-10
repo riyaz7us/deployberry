@@ -411,15 +411,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 		}
 
 		// Prepare variables
-		var variables map[string]string
-		if app.Variables != "" {
-			json.Unmarshal([]byte(app.Variables), &variables)
-		} else {
-			variables = make(map[string]string)
-		}
-		variables["APP_PATH"] = app.Path
-		variables["APP_NAME"] = app.Title
-		variables["DOMAIN"] = app.Domain
+		variables := appinstaller.BuildAppVars(&app)
 
 		// Execute command from manifest
 		output, err := appinstaller.RunCommand(manifest, commandName, variables)
@@ -480,7 +472,8 @@ func DeleteApplication(c *gin.Context) {
 	}
 
 	// Native / manifest app deletion
-	if err := appinstaller.DeleteNativeAppInternal(&app, keepData); err != nil {
+	message, err := appinstaller.DeleteNativeAppInternal(&app, keepData)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to delete application",
 			"details": err.Error(),
@@ -490,7 +483,7 @@ func DeleteApplication(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"message": "Application deleted successfully",
+		"message": message,
 	})
 }
 
@@ -534,24 +527,7 @@ func UpdateApplicationManifest(c *gin.Context) {
 	}
 
 	// Prepare variables
-	var variables map[string]string
-	if app.Variables != "" {
-		json.Unmarshal([]byte(app.Variables), &variables)
-	} else {
-		variables = make(map[string]string)
-	}
-	variables["APP_PATH"] = app.Path
-	variables["APP_NAME"] = app.Title
-	variables["DOMAIN"] = app.Domain
-
-	// Fetch DB credentials if present
-	var dbCreds []repository.DatabaseCredential
-	if err := db.Where("app_id = ?", app.ID).Find(&dbCreds).Error; err == nil && len(dbCreds) > 0 {
-		variables["DB_NAME"] = dbCreds[0].Database
-		variables["DB_USER"] = dbCreds[0].Username
-		variables["DB_PASS"] = dbCreds[0].Password
-		variables["DB_HOST"] = "localhost"
-	}
+	variables := appinstaller.BuildAppVars(&app)
 
 	var output string
 	if len(manifest.Update) > 0 || manifest.Hooks.PreUpdate != "" || manifest.Hooks.PostUpdate != "" {
@@ -646,15 +622,7 @@ func RunApplicationCommand(c *gin.Context) {
 	}
 
 	// Prepare variables
-	var variables map[string]string
-	if app.Variables != "" {
-		json.Unmarshal([]byte(app.Variables), &variables)
-	} else {
-		variables = make(map[string]string)
-	}
-	variables["APP_PATH"] = app.Path
-	variables["APP_NAME"] = app.Title
-	variables["DOMAIN"] = app.Domain
+	variables := appinstaller.BuildAppVars(&app)
 
 	// Add command arguments to variables
 	for k, v := range req.Args {
@@ -715,15 +683,7 @@ func GetApplicationLogs(c *gin.Context) {
 	}
 
 	// Prepare variables
-	var variables map[string]string
-	if app.Variables != "" {
-		json.Unmarshal([]byte(app.Variables), &variables)
-	} else {
-		variables = make(map[string]string)
-	}
-	variables["APP_PATH"] = app.Path
-	variables["APP_NAME"] = app.Title
-	variables["DOMAIN"] = app.Domain
+	variables := appinstaller.BuildAppVars(&app)
 
 	// Get lines parameter if provided
 	if lines := c.Query("lines"); lines != "" {

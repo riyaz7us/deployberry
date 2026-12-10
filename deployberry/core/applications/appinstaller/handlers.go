@@ -410,13 +410,13 @@ func BuildWebConfig(m *manifest.Manifest, appPath string, domain string, vars ma
 	return webCfg
 }
 
+var domainRegex = regexp.MustCompile(`(?i)^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$`)
+
 func InstallHandler(c *gin.Context) {
 	slug := c.Param("slug") //application name
 
-	pattern := `(?i)^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$`
 	appNamePattern := `^[a-zA-Z0-9_-]+( [a-zA-Z0-9_-]+)*$`
 
-	domainRegex := regexp.MustCompile(pattern)
 	appNameRegex := regexp.MustCompile(appNamePattern)
 
 	var req InstallRequest
@@ -719,19 +719,22 @@ func UpdateHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Updated successfully", "steps": steps})
 }
 
-// shouldDropDatabase decides whether deleting an app also drops its database. A manifest can opt
-// out with `drop_database: false`; without a manifest the app is wiped completely.
+// shouldDropDatabase and shouldRemoveFiles decide what deleting an app destroys. Manifests are
+// downloaded, so one can be missing because of a network error; its opt-outs are then unknown
+// and the data is kept.
 func shouldDropDatabase(m *manifest.Manifest, keepData bool) bool {
-	if keepData {
-		return false
-	}
-	return m == nil || m.Delete.DropDatabase
+	return !keepData && m != nil && m.Delete.DropDatabase
+}
+
+func shouldRemoveFiles(m *manifest.Manifest, keepData bool) bool {
+	return !keepData && m != nil && m.Delete.RemoveFiles
 }
 
 // DeleteNativeAppInternal cleans up a manifest-based native application.
 // It executes manifest hooks (if available), stops process managers, drops web configs and databases,
 // deletes application files, and removes all database records, continuing past errors to ensure a clean wipe.
-func DeleteNativeAppInternal(app *repository.Application, keepData bool) error {
+// It returns a message for the user, which says so when data was kept because the manifest was unavailable.
+func DeleteNativeAppInternal(app *repository.Application, keepData bool) (string, error) {
 	db := repository.GetDB()
 
 	// 1. Prepare variables map
@@ -742,9 +745,11 @@ func DeleteNativeAppInternal(app *repository.Application, keepData bool) error {
 	_ = db.Where("app_id = ?", app.ID).Find(&dbCreds).Error
 
 	// 2. Fetch manifest (if available)
+	message := "Application deleted successfully"
 	m, err := FetchManifest(app.Provider)
 	if err != nil {
-		log.Printf("[delete] Warning: Manifest '%s' fetch failed: %v. Proceeding with best-effort cleanup.", app.Provider, err)
+		log.Printf("[delete] Warning: Manifest '%s' fetch failed: %v. Keeping database and files.", app.Provider, err)
+		message = fmt.Sprintf("Application removed, but its manifest could not be loaded, so its database and the files in %s were kept", app.Path)
 	}
 
 	// 3. Pre-delete hooks execution
@@ -803,13 +808,7 @@ func DeleteNativeAppInternal(app *repository.Application, keepData bool) error {
 	}
 
 	// 7. Remove App Files
-	shouldRemoveFiles := true
-	if keepData {
-		shouldRemoveFiles = false
-	} else if m != nil && !m.Delete.RemoveFiles {
-		shouldRemoveFiles = false
-	}
-	if shouldRemoveFiles {
+	if shouldRemoveFiles(m, keepData) {
 		appPath := strings.TrimSpace(app.Path)
 		if appPath != "" && appPath != "/" && appPath != "/root" && appPath != "/home" && len(appPath) > 3 {
 			log.Printf("[delete] Removing application directory: %s", appPath)
@@ -830,11 +829,11 @@ func DeleteNativeAppInternal(app *repository.Application, keepData bool) error {
 
 	// 9. Remove from database
 	if err := db.Delete(app).Error; err != nil {
-		return fmt.Errorf("failed to remove application record from database: %w", err)
+		return "", fmt.Errorf("failed to remove application record from database: %w", err)
 	}
 
 	log.Printf("[delete] Application %s (%d) deleted successfully.", app.Title, app.ID)
-	return nil
+	return message, nil
 }
 
 func DeleteHandler(c *gin.Context) {
@@ -853,13 +852,14 @@ func DeleteHandler(c *gin.Context) {
 	}
 
 	keepData := c.Query("keep_data") == "true"
-	if err := DeleteNativeAppInternal(&app, keepData); err != nil {
+	message, err := DeleteNativeAppInternal(&app, keepData)
+	if err != nil {
 		log.Printf("[delete] Failed to delete %s: %v", app.Title, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application deleted successfully"})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": message})
 }
 
 // installPackageManager installs the specified package manager on-demand

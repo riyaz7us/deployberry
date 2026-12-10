@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -237,18 +238,23 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 	return executeSteps(steps, vars, appPath, containerName, phase)
 }
 
-// RunDelete shuts down compose services and removes the application directory
+// RunDelete shuts down compose services and removes their volumes and the application directory.
+// With keepData, volumes and files stay. It fails if the containers could not be removed.
 func RunDelete(appPath string, keepData bool) error {
-	cmd := fmt.Sprintf("cd %s && %s down", shell.EscapeShellArg(appPath), GetComposeCmd())
-	if keepData {
-		if res := shell.ExecuteCommand(cmd); !res.Success {
-			return fmt.Errorf("failed to stop containers: %s", res.Output)
+	// Without a compose file (failed install) or without docker there is nothing to shut down.
+	_, statErr := os.Stat(filepath.Join(appPath, "docker-compose.yml"))
+	_, dockerErr := exec.LookPath("docker")
+	if statErr == nil && dockerErr == nil {
+		cmd := fmt.Sprintf("cd %s && %s down", shell.EscapeShellArg(appPath), GetComposeCmd())
+		if !keepData {
+			cmd += " -v"
 		}
-		return nil
+		if res := shell.ExecuteCommand(cmd); !res.Success {
+			return fmt.Errorf("failed to remove containers: %s", res.Output)
+		}
 	}
-	shell.ExecuteCommand(cmd + " -v")
 
-	if appPath != "" && appPath != "/" {
+	if !keepData && appPath != "" && appPath != "/" {
 		if err := os.RemoveAll(appPath); err != nil {
 			return fmt.Errorf("failed to remove app directory: %w", err)
 		}

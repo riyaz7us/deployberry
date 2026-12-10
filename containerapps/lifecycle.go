@@ -3,7 +3,6 @@ package containerapps
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"strconv"
 
 	"containerapps/manifest"
@@ -61,7 +60,7 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 
 	// 1. Run compose down and host files removal
 	if err := RunDelete(app.Path, keepData); err != nil {
-		log.Printf("[delete] Warning: container RunDelete failed for %s: %v", app.Title, err)
+		return err // keep the record, so that the app can still be managed and deleted again
 	}
 
 	// 2. Drop Webserver configs if configured

@@ -54,7 +54,7 @@ func ensurePyenvInstalled() error {
 set -e
 export PYENV_ROOT="/usr/local/pyenv"
 curl -sSL https://pyenv.run | bash
-chmod -R 777 /usr/local/pyenv
+chmod -R u+rwX,go+rX,go-w /usr/local/pyenv
 `
 	cmd := exec.Command("bash", "-c", installScript)
 	if out, err := cmd.CombinedOutput(); err != nil {

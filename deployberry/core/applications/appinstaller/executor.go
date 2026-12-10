@@ -3,6 +3,7 @@ package appinstaller
 import (
 	"deployberry/core/applications/appinstaller/manifest"
 	"deployberry/core/processes"
+	"errors"
 	"fmt"
 	"log"
 	"os/exec"
@@ -152,23 +153,27 @@ func RunUpdate(m *manifest.Manifest, vars map[string]string) ([]StepResult, erro
 		}
 	}
 
+	var updateErr error
 	for i, step := range m.Update {
 		out, err := ExecStep(m, step, vars)
 		results = append(results, StepResult{Index: i, Name: step.Name, Output: out, Error: err})
 		if err != nil {
-			return results, fmt.Errorf("update step '%s' failed: %w", step.Name, err)
+			updateErr = fmt.Errorf("update step '%s' failed: %w\n%s", step.Name, err, out)
+			break
 		}
 	}
 
+	// The hook also runs after a failed step: it undoes pre_update, which typically
+	// puts the site into maintenance mode.
 	if m.Hooks.PostUpdate != "" {
 		out, err := ExecWithSubstitute(m.Hooks.PostUpdate, vars)
 		results = append(results, StepResult{Name: "Post-update Hook", Output: out, Error: err})
 		if err != nil {
-			return results, err
+			updateErr = errors.Join(updateErr, fmt.Errorf("post_update hook failed: %w\n%s", err, out))
 		}
 	}
 
-	return results, nil
+	return results, updateErr
 }
 
 // RunDelete executes the deletion hooks and removes files if specified.
@@ -326,6 +331,21 @@ func ExecWithSubstitute(cmdStr string, vars map[string]string) (string, error) {
 
 // ExecStep executes a manifest Step which can have a Run script, a WebProxy action, a RestartProcess flag, or an oxmgr action.
 func ExecStep(m *manifest.Manifest, step manifest.Step, vars map[string]string) (string, error) {
+	// Check everything before running anything, so that a bad domain does not leave half a site behind.
+	if step.IsEmpty() {
+		return "", fmt.Errorf("step '%s' has no action", step.Name)
+	}
+	if step.CreateWebProxy != nil {
+		if _, err := webProxyDomain(step.CreateWebProxy.Domain, vars); err != nil {
+			return "", fmt.Errorf("create_webproxy: %w", err)
+		}
+	}
+	if step.DeleteWebProxy != "" {
+		if _, err := webProxyDomain(step.DeleteWebProxy, vars); err != nil {
+			return "", fmt.Errorf("delete_webproxy: %w", err)
+		}
+	}
+
 	var outputs []string
 
 	// 1. Run shell script
@@ -386,15 +406,25 @@ func ExecStep(m *manifest.Manifest, step manifest.Step, vars map[string]string) 
 	return strings.Join(outputs, "\n"), nil
 }
 
+// webProxyDomain resolves and validates a domain. It ends up in webserver configs and in the
+// paths of files that are written and removed as root.
+func webProxyDomain(domain string, vars map[string]string) (string, error) {
+	domain = strings.TrimSpace(shell.SubstituteVars(domain, vars))
+	if !domainRegex.MatchString(domain) {
+		return "", fmt.Errorf("invalid domain '%s'", domain)
+	}
+	return domain, nil
+}
+
 // ExecuteCreateWebProxy creates webserver vhosts (Nginx/Caddy) and registers a new domain/site proxy natively.
 func ExecuteCreateWebProxy(m *manifest.Manifest, proxyCfg *manifest.WebProxyConfig, vars map[string]string) (string, error) {
 	if proxyCfg == nil {
 		return "", nil
 	}
 
-	domain := strings.TrimSpace(shell.SubstituteVars(proxyCfg.Domain, vars))
-	if domain == "" {
-		return "", fmt.Errorf("create_webproxy: domain is empty")
+	domain, err := webProxyDomain(proxyCfg.Domain, vars)
+	if err != nil {
+		return "", fmt.Errorf("create_webproxy: %w", err)
 	}
 
 	appPath := vars["APP_PATH"]
@@ -419,9 +449,9 @@ func ExecuteCreateWebProxy(m *manifest.Manifest, proxyCfg *manifest.WebProxyConf
 
 // ExecuteDeleteWebProxy drops webserver vhosts (Nginx/Caddy) for the specified domain.
 func ExecuteDeleteWebProxy(m *manifest.Manifest, domainStr string, vars map[string]string) (string, error) {
-	domain := strings.TrimSpace(shell.SubstituteVars(domainStr, vars))
-	if domain == "" {
-		return "", fmt.Errorf("delete_webproxy: domain is empty")
+	domain, err := webProxyDomain(domainStr, vars)
+	if err != nil {
+		return "", fmt.Errorf("delete_webproxy: %w", err)
 	}
 
 	webservers.DeleteWebConfigInternal(domain)
