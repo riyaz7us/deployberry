@@ -559,6 +559,9 @@ func InitializeDeployBerryEnv() error {
 				return err
 			}
 		}
+		if err := exec.Command("id", "-u", "panel_apps").Run(); err != nil {
+			return fmt.Errorf("required system user 'panel_apps' is missing. Please run 'make dev-setup' first")
+		}
 		return nil
 	}
 

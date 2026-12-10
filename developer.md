@@ -40,7 +40,15 @@ cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags container
 ```
 
 ### 3. Running in Development
-To run the server in development without compiling to a binary:
+Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`. Prepare the machine once:
+```bash
+make dev-setup
+```
+This runs `scripts/dev-setup.sh`, which creates the `panel_apps` user that apps run as, writes `/etc/deployberry/env.sh` and clones `deployberry-manifests` if it is missing. It does not install the panel itself. Running it again is safe.
+
+With `ENV=dev`, the panel keeps its data in `.dev/` and reads app manifests from `deployberry-manifests/` instead of GitHub. The Makefile sets it for you.
+
+To run the server without compiling to a binary:
 
 **Option 1: Using the root Makefile (Recommended)**
 ```bash
@@ -49,18 +57,21 @@ make run
 
 # To run only the ContainerApps daemon
 make run-containerapps
+
+# To run the UI with hot reload (needs `pnpm install` in ui/, and the API addresses from .env.example in ui/.env)
+make run-ui
 ```
 
-**Option 2: Running directly via Go CLI**
+**Option 2: Running directly via Go CLI (as root)**
 ```bash
 # Navigate to the main project directory
 cd deployberry
 
 # Run the complete unified panel
-go run .
+ENV=dev go run .
 
 # Run only the ContainerApps daemon
-go run -tags containerapps_only .
+ENV=dev go run -tags containerapps_only .
 ```
 
 ---

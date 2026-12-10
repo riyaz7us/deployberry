@@ -279,6 +279,11 @@ func EnsureOxmgrInstalled() error {
 	oxmgrInstallerLock.Lock()
 	defer oxmgrInstallerLock.Unlock()
 
+	// Without its user the service would only restart in a loop.
+	if !shell.ExecuteCommand("id -u panel_apps").Success {
+		return errors.New("the system user 'panel_apps' is missing: run the DeployBerry installer, or 'make dev-setup' in development")
+	}
+
 	if !oxmgrInstalled() {
 		if res := shell.ExecuteCommand(oxmgrInstallScript()); !res.Success {
 			return fmt.Errorf("failed to install oxmgr: %s", res.Output)
