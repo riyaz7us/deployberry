@@ -266,7 +266,7 @@ func checkPHP() (string, bool) {
 }
 
 func checkGo() (string, bool) {
-	if out, ok := shell.GetCommandVersion("go version"); ok {
+	if out, ok := shell.GetCommandVersion("PATH=/opt/go/current/bin:$PATH go version"); ok {
 		return out, true
 	}
 	return "", false

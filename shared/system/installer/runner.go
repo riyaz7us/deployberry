@@ -120,6 +120,15 @@ func (r *Runner) RunAction(m *manifest.SystemManifest, actionName string) ([]Sys
 func (r *Runner) executeActionBlock(m *manifest.SystemManifest, block manifest.ActionBlock, actionName string) ([]SystemStepResult, error) {
 	var results []SystemStepResult
 
+	// Stop services before their packages are removed
+	if actionName == "uninstall" {
+		subResults, err := r.runServices(block.Services)
+		results = append(results, subResults...)
+		if err != nil {
+			return results, err
+		}
+	}
+
 	// 1. Install or remove packages for this action
 	if len(block.Packages) > 0 {
 		pkgs := r.resolvePackages(block.Packages)
@@ -168,27 +177,34 @@ func (r *Runner) executeActionBlock(m *manifest.SystemManifest, block manifest.A
 	}
 
 	// 3. Manage Services
-	if len(block.Services) > 0 {
-		for _, svc := range block.Services {
-			resolvedName := r.resolveService(svc)
-			if resolvedName == "" {
-				continue
-			}
-			label := fmt.Sprintf("Service %s: %s", resolvedName, svc.Action)
-			err := r.manageServices([]manifest.Service{svc})
-			res := SystemStepResult{Label: label}
-			if err != nil {
-				res.Error = err.Error()
-				results = append(results, res)
-				if !svc.IgnoreErrors {
-					return results, fmt.Errorf("%s: %w", label, err)
-				}
-			} else {
-				results = append(results, res)
-			}
+	if actionName != "uninstall" {
+		subResults, err := r.runServices(block.Services)
+		results = append(results, subResults...)
+		if err != nil {
+			return results, err
 		}
 	}
 
+	return results, nil
+}
+
+func (r *Runner) runServices(services []manifest.Service) ([]SystemStepResult, error) {
+	var results []SystemStepResult
+	for _, svc := range services {
+		resolvedName := r.resolveService(svc)
+		if resolvedName == "" {
+			continue
+		}
+		res := SystemStepResult{Label: fmt.Sprintf("Service %s: %s", resolvedName, svc.Action)}
+		err := r.manageServices([]manifest.Service{svc})
+		if err != nil {
+			res.Error = err.Error()
+		}
+		results = append(results, res)
+		if err != nil && !svc.IgnoreErrors {
+			return results, fmt.Errorf("%s: %w", res.Label, err)
+		}
+	}
 	return results, nil
 }
 
@@ -237,7 +253,7 @@ func (r *Runner) executeCmdStep(step manifest.ConfigureStep) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("command '%s %s' failed: %v\nStderr: %s", step.Command, strings.Join(step.Args, " "), err, stderr.String())
+		return out.String(), fmt.Errorf("%w\n%s", err, strings.TrimSpace(stderr.String()))
 	}
 	return out.String(), nil
 }
@@ -247,6 +263,7 @@ func (r *Runner) executeSqlStep(step manifest.ConfigureStep) error {
 		return fmt.Errorf("sql_exec step requires 'executable' and 'query'")
 	}
 	cmd := exec.Command(step.Executable, "-u", "root", "-e", step.Query)
+	cmd.Env = append(os.Environ(), step.Env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -289,8 +306,9 @@ func (r *Runner) executeKillPortStep(step manifest.ConfigureStep) error {
 	if step.Port == 0 {
 		return fmt.Errorf("kill_port step requires 'port'")
 	}
-	// Try lsof first
-	cmd := exec.Command("lsof", "-ti", fmt.Sprintf(":%d", step.Port))
+	// Only listeners: without the state filter, lsof also returns every process that is
+	// connected to this port on another machine, including this panel.
+	cmd := exec.Command("lsof", "-ti", fmt.Sprintf("tcp:%d", step.Port), "-sTCP:LISTEN")
 	out, err := cmd.Output()
 	if err == nil && len(bytes.TrimSpace(out)) > 0 {
 		pids := strings.Fields(string(out))
@@ -310,6 +328,12 @@ func (r *Runner) addRepositories(repos []manifest.Repository) error {
 		if repo.OS != r.PackageManager {
 			continue // Skip repos not meant for this OS
 		}
+		if repo.Key != "" {
+			if err := r.addVendorRepository(repo); err != nil {
+				return err
+			}
+			continue
+		}
 		if r.PackageManager == "apt" {
 			if strings.HasPrefix(repo.URL, "ppa:") {
 				if err := r.executeCommand("add-apt-repository", "-y", repo.URL); err != nil {
@@ -324,6 +348,63 @@ func (r *Runner) addRepositories(repos []manifest.Repository) error {
 		}
 	}
 	return nil
+}
+
+const aptRepositoryScript = `set -e
+. /etc/os-release
+CODENAME=${VERSION_CODENAME:-$UBUNTU_CODENAME}
+REPO_URL=${REPO_URL//\{distro\}/$ID}
+REPO_SUITE=${REPO_SUITE//\{codename\}/$CODENAME}
+
+# Adding a repository that does not exist would break every later apt-get update
+if ! curl -fsSL --retry 3 -o /dev/null "$REPO_URL/dists/$REPO_SUITE/Release"; then
+    echo "$REPO_NAME has no packages of this version for $PRETTY_NAME, or $REPO_URL is unreachable" >&2
+    exit 1
+fi
+
+install -d -m 0755 /etc/apt/keyrings
+KEY=/etc/apt/keyrings/deployberry-$REPO_NAME.asc
+curl -fsSL --retry 3 "$REPO_KEY" -o "$KEY"
+chmod 644 "$KEY"
+echo "deb [arch=$(dpkg --print-architecture) signed-by=$KEY] $REPO_URL $REPO_SUITE $REPO_COMPONENTS" > "/etc/apt/sources.list.d/deployberry-$REPO_NAME.list"
+if [ -n "$PIN_VERSION" ]; then
+    printf 'Package: %s\nPin: version %s\nPin-Priority: 1001\n' "$PIN_PACKAGES" "$PIN_VERSION" > "/etc/apt/preferences.d/deployberry-$REPO_NAME"
+fi
+apt-get -o Acquire::Retries=3 update
+`
+
+const dnfRepositoryScript = `set -e
+cat > "/etc/yum.repos.d/deployberry-$REPO_NAME.repo" <<EOF
+[deployberry-$REPO_NAME]
+name=$REPO_NAME
+baseurl=$REPO_URL
+gpgcheck=1
+enabled=1
+gpgkey=$REPO_KEY
+EOF
+`
+
+// addVendorRepository adds the package repository of a database vendor. Adding it again for
+// another version replaces the previous one.
+func (r *Runner) addVendorRepository(repo manifest.Repository) error {
+	script := aptRepositoryScript
+	if r.PackageManager == "dnf" {
+		script = dnfRepositoryScript
+	}
+	_, err := r.executeCmdStep(manifest.ConfigureStep{
+		Command: "bash",
+		Args:    []string{"-c", script},
+		Env: []string{
+			"REPO_NAME=" + repo.Name,
+			"REPO_URL=" + repo.URL,
+			"REPO_KEY=" + repo.Key,
+			"REPO_SUITE=" + repo.Suite,
+			"REPO_COMPONENTS=" + repo.Components,
+			"PIN_PACKAGES=" + repo.PinPackages,
+			"PIN_VERSION=" + repo.PinVersion,
+		},
+	})
+	return err
 }
 
 func (r *Runner) resolvePackages(packages []manifest.SystemPackage) []string {
@@ -350,7 +431,7 @@ func (r *Runner) installPackages(packages []manifest.SystemPackage) error {
 		return r.executeCommand("dnf", args...)
 	}
 	// For apt, enforce non-interactive option overrides
-	args := append([]string{"-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install"}, toInstall...)
+	args := append([]string{"-y", "-o", "Acquire::Retries=3", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install"}, toInstall...)
 	return r.executeCommand("apt-get", args...)
 }
 

@@ -57,6 +57,17 @@ type ConfigureStep struct {
 type Repository struct {
 	OS  string `yaml:"os"`  // "apt" or "dnf"
 	URL string `yaml:"url"` // PPA name or repository URL
+
+	// A vendor repository is identified by a name and needs its signing key.
+	// {distro} and {codename} are replaced in URL and Suite, e.g. with "ubuntu" and "noble".
+	Name       string `yaml:"name,omitempty"`
+	Key        string `yaml:"key,omitempty"`
+	Suite      string `yaml:"suite,omitempty"`
+	Components string `yaml:"components,omitempty"`
+
+	// Packages matching PinPackages are only installed in PinVersion, e.g. "mariadb*" in "1:11.8*" (apt)
+	PinPackages string `yaml:"pin_packages,omitempty"`
+	PinVersion  string `yaml:"pin_version,omitempty"`
 }
 
 // SystemPackage describes the packages to install for different package managers.

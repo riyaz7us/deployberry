@@ -1,11 +1,19 @@
 name: redis
 type: database
 description: "Redis In-Memory Database"
-versions:
+versions: # the first one is the default
   - "7.4"
+  - "8.2"
   - "7.2"
-  - "7.0"
-  - "6.2"
+repositories: # dnf systems use the version of the distribution
+  - os: apt
+    name: redis
+    url: https://packages.redis.io/deb
+    suite: "{codename}"
+    components: main
+    key: https://packages.redis.io/gpg
+    pin_packages: "redis*"
+    pin_version: "6:{{.Version}}.*"
 install:
   packages:
     - name: redis

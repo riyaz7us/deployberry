@@ -39,6 +39,8 @@ make containerapps
 cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/containerapps-linux-amd64 .
 ```
 
+The daemon has no UI, but its API needs a login like the full panel: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
+
 ### 3. Running in Development
 Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`. Prepare the machine once:
 ```bash

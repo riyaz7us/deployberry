@@ -72,6 +72,12 @@ func CreateBackupCron(c *gin.Context) {
 		return
 	}
 
+	// Schedule it first, so that an invalid schedule is never stored
+	if err := cronengine.AddCronJob(req.Database, req.CronString); err != nil {
+		c.JSON(400, gin.H{"error": fmt.Sprintf("invalid schedule: %v", err)})
+		return
+	}
+
 	cronJob := &repository.Cron{
 		Name:     req.Database,
 		Command:  fmt.Sprintf("backup-%s", req.Database),
@@ -81,13 +87,8 @@ func CreateBackupCron(c *gin.Context) {
 
 	err = db.Create(cronJob).Error
 	if err != nil {
+		cronengine.RemoveCronJob(req.Database, req.CronString)
 		c.JSON(500, gin.H{"error": err.Error()})
-		return
-	}
-
-	err = cronengine.AddCronJob(req.Database, req.CronString)
-	if err != nil {
-		c.JSON(500, gin.H{"error": fmt.Sprintf("failed to schedule cron: %v", err)})
 		return
 	}
 

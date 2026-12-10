@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deployberry/core/handlers"
+	"deployberry/core/middleware"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,7 +17,6 @@ import (
 )
 
 var routeRegistries []func(r *gin.Engine, api *gin.RouterGroup)
-var authMiddleware gin.HandlerFunc
 var initCallback func()
 
 func main() {
@@ -71,22 +72,19 @@ func main() {
 		AllowCredentials: true,
 	}))
 
-	// Setup protected API group
+	// Every build requires a login: the API runs as root and can start any container.
+	r.POST("/api/login", handlers.Login)
 	api := r.Group("/api")
-	if authMiddleware != nil {
-		api.Use(authMiddleware)
-	}
+	api.Use(middleware.AuthMiddleware())
+
+	// Builds with a UI replace this fallback
+	r.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "API route not found"})
+	})
 
 	// Register routes from compiled modules
 	for _, reg := range routeRegistries {
 		reg(r, api)
-	}
-
-	// Default fallback handler for standalone mode
-	if authMiddleware == nil {
-		r.NoRoute(func(c *gin.Context) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "API route not found"})
-		})
 	}
 
 	port := os.Getenv("PORT")

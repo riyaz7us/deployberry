@@ -5,10 +5,12 @@ import (
 	"deployberry/utils"
 	"fmt"
 	"net/http"
+	"regexp"
 	"shared/repository"
 	"shared/shell"
 	"shared/system/installer"
 	"shared/system/manifest"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -43,9 +45,15 @@ func ListVersions(c *gin.Context) {
 		installed = true
 	}
 
+	// The installed version is listed as well when it is not one that is offered
+	versions := m.Versions
+	if installed && !slices.ContainsFunc(versions, func(v string) bool { return isRelease(dbServer.Version, v) }) {
+		versions = append([]string{dbServer.Version}, versions...)
+	}
+
 	var entries []common.DBVersion
-	for _, v := range m.Versions {
-		isThisVersion := installed && dbServer.Version == v
+	for _, v := range versions {
+		isThisVersion := installed && isRelease(dbServer.Version, v)
 		entry := common.DBVersion{
 			Version:   v,
 			Installed: isThisVersion,
@@ -82,27 +90,30 @@ func InstallDatabase(c *gin.Context) {
 		}
 	}
 
-	if req.Version == "" {
-		m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", dbName), nil)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success": false,
-				"message": fmt.Sprintf("Failed to load %s manifest to determine latest version", dbName),
-				"error":   err.Error(),
-			})
-			return
-		}
-		if len(m.Versions) > 0 {
-			req.Version = m.Versions[0]
-		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("No versions found in %s manifest", dbName)})
-			return
-		}
+	offered, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", dbName), nil)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"message": fmt.Sprintf("Failed to load the %s manifest", dbName),
+			"error":   err.Error(),
+		})
+		return
+	}
+	if req.Version == "" && len(offered.Versions) > 0 {
+		req.Version = offered.Versions[0]
+	}
+	if !slices.Contains(offered.Versions, req.Version) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   fmt.Sprintf("%s version '%s' is not available. Available versions: %s", dbName, req.Version, strings.Join(offered.Versions, ", ")),
+		})
+		return
 	}
 
 	data := map[string]interface{}{
-		"Version":  req.Version,
-		"Password": req.Password,
+		"Version":         req.Version,
+		"Password":        req.Password,
+		"CurrentPassword": currentRootPassword(dbName),
 	}
 
 	m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", dbName), data)
@@ -118,13 +129,23 @@ func InstallDatabase(c *gin.Context) {
 		return
 	}
 
+	// Record what was really installed: some distributions only have their own version
+	version := installedVersion(dbName)
+	if version == "" {
+		version = req.Version
+	} else if !isRelease(version, req.Version) {
+		steps = append(steps, installer.SystemStepResult{
+			Label: fmt.Sprintf("Installed %s %s, the version of this system, instead of %s", dbName, version, req.Version),
+		})
+	}
+
 	// Persist to DB
 	db := repository.GetDB()
 	dbRecord := repository.DatabaseServer{
 		Type: dbName,
 	}
 	_ = db.Where("type = ?", dbName).FirstOrCreate(&dbRecord).Error
-	dbRecord.Version = req.Version
+	dbRecord.Version = version
 	if req.Password != "" {
 		dbRecord.RootPassword = req.Password
 	}
@@ -161,7 +182,13 @@ func UninstallDatabase(c *gin.Context) {
 		return
 	}
 
+	// The data directory can survive, and a later install then needs its root password
 	db := repository.GetDB()
+	if password := currentRootPassword(dbName); password != "" {
+		db.Where(repository.Config{Key: previousPasswordKey(dbName)}).
+			Assign(repository.Config{Value: password}).
+			FirstOrCreate(&repository.Config{})
+	}
 	db.Where("type = ?", dbName).Delete(&repository.DatabaseServer{})
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("%s uninstalled", dbName), "steps": steps})
@@ -177,7 +204,8 @@ func ConfigurePassword(c *gin.Context) {
 	}
 
 	data := map[string]interface{}{
-		"Password": req.Password,
+		"Password":        req.Password,
+		"CurrentPassword": currentRootPassword(dbName),
 	}
 
 	m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", dbName), data)
@@ -244,6 +272,71 @@ func DeactivateDatabase(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Deactivated %s", dbName), "steps": steps})
 }
 
+func previousPasswordKey(dbName string) string {
+	return dbName + "_previous_root_password"
+}
+
+// currentRootPassword returns the root password that was set by this or an earlier install, if any.
+func currentRootPassword(dbName string) string {
+	db := repository.GetDB()
+	var dbServer repository.DatabaseServer
+	if db.Where("type = ?", dbName).Limit(1).Find(&dbServer); dbServer.RootPassword != "" {
+		return dbServer.RootPassword
+	}
+	var previous repository.Config
+	db.Where("key = ?", previousPasswordKey(dbName)).Limit(1).Find(&previous)
+	return previous.Value
+}
+
+// isRelease reports whether version belongs to a release series, like 11.8.5 to 11.8.
+func isRelease(version, series string) bool {
+	return version == series || strings.HasPrefix(version, series+".")
+}
+
+var (
+	// The client of older MariaDB releases prints its own version first: "Ver 15.1 Distrib 10.11.14-MariaDB"
+	mariaDBVersionRegex = regexp.MustCompile(`(\d+(?:\.\d+)+)-MariaDB`)
+	versionRegex        = regexp.MustCompile(`\d+(?:\.\d+)+`)
+)
+
+func parseVersion(dbName, output string) string {
+	if dbName == "mariadb" {
+		if match := mariaDBVersionRegex.FindStringSubmatch(output); match != nil {
+			return match[1]
+		}
+		return ""
+	}
+	return versionRegex.FindString(output)
+}
+
+// installedVersion asks the database itself for its version, e.g. "11.8.5".
+func installedVersion(dbName string) string {
+	output, ok := versionOutput(dbName)
+	if !ok {
+		return ""
+	}
+	return parseVersion(dbName, output)
+}
+
+func versionOutput(dbName string) (string, bool) {
+	switch dbName {
+	case "mysql":
+		return checkMySQL()
+	case "mariadb":
+		return checkMariaDB()
+	case "postgres":
+		return shell.GetCommandVersion("psql --version")
+	case "redis":
+		return shell.GetCommandVersion("redis-server --version")
+	case "mongodb":
+		version, ok := shell.GetCommandVersion("mongod --version")
+		return strings.Split(version, "\n")[0], ok
+	case "sqlite":
+		return shell.GetCommandVersion("sqlite3 --version")
+	}
+	return "", false
+}
+
 func checkMySQL() (string, bool) {
 	if out, ok := shell.GetCommandVersion("mysql --version"); ok {
 		if !strings.Contains(strings.ToLower(out), "mariadb") {
@@ -277,27 +370,9 @@ func HardCheckAll(c *gin.Context) {
 	data := map[string]any{}
 	for _, db := range databasesToCheck {
 		dbClean := strings.TrimSpace(strings.ToLower(db))
-		var version string
-		var ok bool
-		switch dbClean {
-		case "mysql":
-			version, ok = checkMySQL()
-			if ok {
-				data["mysql_type"] = "mysql"
-			}
-		case "mariadb":
-			version, ok = checkMariaDB()
-		case "postgres":
-			version, ok = shell.GetCommandVersion("psql --version")
-		case "redis":
-			version, ok = shell.GetCommandVersion("redis-server --version")
-		case "mongodb":
-			version, ok = shell.GetCommandVersion("mongod --version")
-			if ok {
-				version = strings.Split(version, "\n")[0]
-			}
-		case "sqlite":
-			version, ok = shell.GetCommandVersion("sqlite3 --version")
+		version, ok := versionOutput(dbClean)
+		if ok && dbClean == "mysql" {
+			data["mysql_type"] = "mysql"
 		}
 		if ok && version != "" {
 			data[dbClean] = version

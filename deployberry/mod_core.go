@@ -17,7 +17,6 @@ import (
 	"deployberry/core/firewall"
 	"deployberry/core/handlers"
 	"deployberry/core/languages"
-	"deployberry/core/middleware"
 	"deployberry/core/processes"
 	"shared/cronmanager"
 	"shared/webservers"
@@ -27,16 +26,12 @@ import (
 )
 
 func init() {
-	authMiddleware = middleware.AuthMiddleware()
 	initCallback = func() {
 		if err := cronmanager.LoadCrons(); err != nil {
 			log.Printf("Warning: Failed to load cron jobs: %v", err)
 		}
 	}
 	routeRegistries = append(routeRegistries, func(r *gin.Engine, api *gin.RouterGroup) {
-		// Public routes
-		r.POST("/api/login", handlers.Login)
-
 		// Protected core routes
 		api.GET("stats", handlers.CheckResourceUsage)
 		api.GET("/logged-in", handlers.LoggedIn)

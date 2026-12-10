@@ -5,7 +5,7 @@ import (
 	"shared/repository"
 	"sync"
 
-	"github.com/robfig/cron/v3"
+	cron "github.com/netresearch/go-cron"
 )
 
 var scheduler = cron.New()
