@@ -2,10 +2,12 @@ package appinstaller
 
 import (
 	"deployberry/core/applications/appinstaller/manifest"
+	"deployberry/core/processes"
 	"fmt"
 	"log"
 	"os/exec"
 	"shared/shell"
+	"shared/webservers"
 	"strings"
 	"time"
 )
@@ -97,7 +99,7 @@ func RunInstall(m *manifest.Manifest, vars map[string]string) ([]StepResult, err
 		stepsStart := time.Now()
 		for i, step := range m.Install {
 			stepStart := time.Now()
-			out, err := ExecWithSubstitute(step.Run, vars)
+			out, err := ExecStep(m, step, vars)
 			results = append(results, StepResult{Index: i, Name: step.Name, Output: out, Error: err})
 			if err != nil {
 				log.Printf("[executor] Stage 5/6 (Step %d/%d: %s) failed after %v: %v", i+1, len(m.Install), step.Name, time.Since(stepStart), err)
@@ -130,7 +132,8 @@ func RunCommand(m *manifest.Manifest, cmdKey string, vars map[string]string) (st
 	if !exists {
 		return "", fmt.Errorf("command '%s' not found in manifest", cmdKey)
 	}
-	return ExecWithSubstitute(cmd.Run, vars)
+
+	return ExecStep(m, cmd.AsStep(), vars)
 }
 
 // ─────────────────────────────────────────
@@ -150,7 +153,7 @@ func RunUpdate(m *manifest.Manifest, vars map[string]string) ([]StepResult, erro
 	}
 
 	for i, step := range m.Update {
-		out, err := ExecWithSubstitute(step.Run, vars)
+		out, err := ExecStep(m, step, vars)
 		results = append(results, StepResult{Index: i, Name: step.Name, Output: out, Error: err})
 		if err != nil {
 			return results, fmt.Errorf("update step '%s' failed: %w", step.Name, err)
@@ -319,4 +322,164 @@ func ExecWithSubstitute(cmdStr string, vars map[string]string) (string, error) {
 		return res.Output, res.Error
 	}
 	return res.Output, nil
+}
+
+// ExecStep executes a manifest Step which can have a Run script, a WebProxy action, a RestartProcess flag, or an oxmgr action.
+func ExecStep(m *manifest.Manifest, step manifest.Step, vars map[string]string) (string, error) {
+	var outputs []string
+
+	// 1. Run shell script
+	if step.Run != "" {
+		out, err := ExecWithSubstitute(step.Run, vars)
+		if out != "" {
+			outputs = append(outputs, out)
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), err
+		}
+	}
+
+	// 2. Create Web Proxy
+	if step.CreateWebProxy != nil {
+		out, err := ExecuteCreateWebProxy(m, step.CreateWebProxy, vars)
+		if out != "" {
+			outputs = append(outputs, out)
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), err
+		}
+	}
+
+	// 3. Delete Web Proxy
+	if step.DeleteWebProxy != "" {
+		out, err := ExecuteDeleteWebProxy(m, step.DeleteWebProxy, vars)
+		if out != "" {
+			outputs = append(outputs, out)
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), err
+		}
+	}
+
+	// 4. Restart Process
+	if step.RestartProcess {
+		out, err := ExecuteRestartProcess(m, vars)
+		if out != "" {
+			outputs = append(outputs, out)
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), err
+		}
+	}
+
+	// 5. Process manager action
+	if action := step.ProcessAction(); action != "" {
+		out, err := ExecuteProcessAction(m, action, vars)
+		if out != "" {
+			outputs = append(outputs, out)
+		}
+		if err != nil {
+			return strings.Join(outputs, "\n"), err
+		}
+	}
+
+	return strings.Join(outputs, "\n"), nil
+}
+
+// ExecuteCreateWebProxy creates webserver vhosts (Nginx/Caddy) and registers a new domain/site proxy natively.
+func ExecuteCreateWebProxy(m *manifest.Manifest, proxyCfg *manifest.WebProxyConfig, vars map[string]string) (string, error) {
+	if proxyCfg == nil {
+		return "", nil
+	}
+
+	domain := strings.TrimSpace(shell.SubstituteVars(proxyCfg.Domain, vars))
+	if domain == "" {
+		return "", fmt.Errorf("create_webproxy: domain is empty")
+	}
+
+	appPath := vars["APP_PATH"]
+	baseCfg := BuildWebConfig(m, appPath, domain, vars)
+
+	if proxyCfg.ProxyTo != "" {
+		baseCfg.ReverseProxyURL = shell.SubstituteVars(proxyCfg.ProxyTo, vars)
+	}
+	if proxyCfg.RootPath != "" {
+		baseCfg.RootPath = shell.SubstituteVars(proxyCfg.RootPath, vars)
+	}
+	if proxyCfg.PHPVersion != "" {
+		baseCfg.PHPVersion = shell.SubstituteVars(proxyCfg.PHPVersion, vars)
+	}
+
+	if err := webservers.CreateWebConfigs(baseCfg); err != nil {
+		return "", fmt.Errorf("failed to configure webserver for %s: %w", domain, err)
+	}
+
+	return fmt.Sprintf("Configured web proxy for %s (proxy: %s)", domain, baseCfg.ReverseProxyURL), nil
+}
+
+// ExecuteDeleteWebProxy drops webserver vhosts (Nginx/Caddy) for the specified domain.
+func ExecuteDeleteWebProxy(m *manifest.Manifest, domainStr string, vars map[string]string) (string, error) {
+	domain := strings.TrimSpace(shell.SubstituteVars(domainStr, vars))
+	if domain == "" {
+		return "", fmt.Errorf("delete_webproxy: domain is empty")
+	}
+
+	webservers.DeleteWebConfigInternal(domain)
+	return fmt.Sprintf("Removed web proxy configuration for %s", domain), nil
+}
+
+// processName returns the name an app's process is registered under.
+func processName(m *manifest.Manifest, vars map[string]string) string {
+	if m != nil && m.Process.Name != "" {
+		return shell.SubstituteVars(m.Process.Name, vars)
+	}
+	return vars["APP_NAME"]
+}
+
+// processStartCommand returns the command that starts an app, or "" if the manifest has none.
+func processStartCommand(m *manifest.Manifest, vars map[string]string) string {
+	if m == nil {
+		return ""
+	}
+	if startCmd := shell.SubstituteVars(m.Process.GetStartCommand(), vars); startCmd != "" {
+		return startCmd
+	}
+	return vars["ENTRY_POINT"]
+}
+
+// ExecuteRestartProcess restarts the app's process, creating it if it is missing.
+func ExecuteRestartProcess(m *manifest.Manifest, vars map[string]string) (string, error) {
+	if m == nil {
+		return "", fmt.Errorf("cannot restart process: manifest is nil")
+	}
+	return processes.RestartProcess(processName(m, vars), processStartCommand(m, vars), vars["APP_PATH"])
+}
+
+// ExecuteProcessAction runs a manifest action such as "restart {APP_NAME}". The process name is
+// optional and defaults to the app's own process.
+func ExecuteProcessAction(m *manifest.Manifest, actionStr string, vars map[string]string) (string, error) {
+	action, target, _ := strings.Cut(strings.TrimSpace(shell.SubstituteVars(actionStr, vars)), " ")
+	target = strings.Trim(strings.TrimSpace(target), `'"`)
+	if target == "" {
+		target = processName(m, vars)
+	}
+
+	switch action {
+	case "restart":
+		return processes.RestartProcess(target, processStartCommand(m, vars), vars["APP_PATH"])
+	case "start":
+		return processes.StartProcess(target, processStartCommand(m, vars), vars["APP_PATH"])
+	case "stop":
+		return processes.StopProcess(target)
+	case "reload":
+		return processes.ReloadProcess(target)
+	case "remove", "delete":
+		return processes.DeleteProcess(target)
+	case "logs":
+		return processes.ProcessLogs(target, vars["LINES"])
+	case "info", "status":
+		return processes.ProcessStatus(target)
+	default:
+		return "", fmt.Errorf("unsupported process action '%s'", action)
+	}
 }

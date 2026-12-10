@@ -83,7 +83,7 @@ const navLinks = [
   { name: "Nginx Manager", url: "/nginxmanager", icon: "skill-icons:nginx" },
   { name: "Caddy Manager", url: "/caddymanager", icon: "mdi:web-plus" },
   { name: "SQL Manager", url: "/sqlmanager", icon: "skill-icons:mysql-dark" },
-  { name: "Process Manager", url: "/pm2", icon: "skill-icons:nodejs-dark" },
+  { name: "Process Manager", url: "/oxmgr", icon: "fluent:server-play-20-filled" },
   { name: "Languages", url: "/languages", icon: "mdi:code-block-braces" },
   { name: "Databases", url: "/databases", icon: "mdi:database" },
   { name: "Firewall", url: "/firewall", icon: "mdi:wall-fire" },

@@ -118,7 +118,7 @@ const links = [
     children: [
       { name: "Applications", url: "/applications", icon: "mdi:package-variant" },
       { name: "File Manager", url: "/filemanager", icon: "fluent:folder-open-vertical-24-filled" },
-      { name: "Process Manager", url: "/pm2", icon: "skill-icons:nodejs-dark" },
+      { name: "Process Manager", url: "/oxmgr", icon: "fluent:server-play-20-filled" },
     ],
   },
   {

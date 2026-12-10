@@ -238,10 +238,15 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 }
 
 // RunDelete shuts down compose services and removes the application directory
-func RunDelete(appPath string) error {
-	composeCmd := GetComposeCmd()
-	cmd := fmt.Sprintf("cd %s && %s down -v", shell.EscapeShellArg(appPath), composeCmd)
-	shell.ExecuteCommand(cmd)
+func RunDelete(appPath string, keepData bool) error {
+	cmd := fmt.Sprintf("cd %s && %s down", shell.EscapeShellArg(appPath), GetComposeCmd())
+	if keepData {
+		if res := shell.ExecuteCommand(cmd); !res.Success {
+			return fmt.Errorf("failed to stop containers: %s", res.Output)
+		}
+		return nil
+	}
+	shell.ExecuteCommand(cmd + " -v")
 
 	if appPath != "" && appPath != "/" {
 		if err := os.RemoveAll(appPath); err != nil {

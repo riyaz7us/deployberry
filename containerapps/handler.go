@@ -105,7 +105,7 @@ func DeleteHandler(c *gin.Context) {
 		return
 	}
 
-	if err := DeleteContainerAppInternal(app); err != nil {
+	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}

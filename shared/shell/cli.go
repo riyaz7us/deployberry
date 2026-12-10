@@ -459,7 +459,7 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	tempName := tempFile.Name()
-	
+
 	// Clean up temp file on failure
 	defer os.Remove(tempName)
 

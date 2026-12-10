@@ -90,9 +90,24 @@ type Webserver struct {
 }
 
 type Process struct {
-	Manager string `yaml:"manager"` // pm2, systemd, none
+	Manager string `yaml:"manager"` // oxmgr, systemd, none (pmc and pm2 are treated as oxmgr)
 	Start   string `yaml:"start"`
+	Bash    string `yaml:"bash,omitempty"`
 	Name    string `yaml:"name"`
+}
+
+// GetStartCommand returns the shell command that starts the app. `bash` wins over `start`;
+// both run through bash, so `start` is enough for most manifests.
+func (p Process) GetStartCommand() string {
+	if p.Bash != "" {
+		return p.Bash
+	}
+	return p.Start
+}
+
+// IsManaged reports whether DeployBerry supervises the process itself.
+func (p Process) IsManaged() bool {
+	return p.Manager != "none" && p.Manager != "systemd"
 }
 
 type Variable struct {
@@ -115,15 +130,71 @@ type Hooks struct {
 	PostDelete  string `yaml:"post_delete"`
 }
 
+type WebProxyConfig struct {
+	Domain      string `yaml:"domain,omitempty" json:"domain,omitempty"`
+	ProxyTo     string `yaml:"proxy_to,omitempty" json:"proxy_to,omitempty"`
+	RootPath    string `yaml:"root_path,omitempty" json:"root_path,omitempty"`
+	PHPVersion  string `yaml:"php_version,omitempty" json:"php_version,omitempty"`
+	EnableGzip  bool   `yaml:"enable_gzip,omitempty" json:"enable_gzip,omitempty"`
+	EnableCache bool   `yaml:"enable_cache,omitempty" json:"enable_cache,omitempty"`
+}
+
+func (w *WebProxyConfig) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var strVal string
+	if err := unmarshal(&strVal); err == nil {
+		w.Domain = strVal
+		return nil
+	}
+
+	type rawWebProxy WebProxyConfig
+	var raw rawWebProxy
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+	*w = WebProxyConfig(raw)
+	return nil
+}
+
 type Step struct {
-	Name string `yaml:"name"`
-	Run  string `yaml:"run"`
+	Name           string          `yaml:"name"`
+	Run            string          `yaml:"run,omitempty"`
+	Oxmgr          string          `yaml:"oxmgr,omitempty"` // e.g. "restart {APP_NAME}"
+	Pmc            string          `yaml:"pmc,omitempty"`   // older spelling of oxmgr
+	RestartProcess bool            `yaml:"restart_process,omitempty"`
+	CreateWebProxy *WebProxyConfig `yaml:"create_webproxy,omitempty"`
+	DeleteWebProxy string          `yaml:"delete_webproxy,omitempty"`
 }
 
 type Cmd struct {
-	Label string   `yaml:"label"`
-	Run   string   `yaml:"run"`
-	Args  []string `yaml:"args,omitempty"`
+	Label          string          `yaml:"label"`
+	Run            string          `yaml:"run,omitempty"`
+	Oxmgr          string          `yaml:"oxmgr,omitempty"` // e.g. "restart {APP_NAME}"
+	Pmc            string          `yaml:"pmc,omitempty"`   // older spelling of oxmgr
+	RestartProcess bool            `yaml:"restart_process,omitempty"`
+	CreateWebProxy *WebProxyConfig `yaml:"create_webproxy,omitempty"`
+	DeleteWebProxy string          `yaml:"delete_webproxy,omitempty"`
+	Args           []string        `yaml:"args,omitempty"`
+}
+
+// ProcessAction returns the process manager action of the step, if any.
+func (s Step) ProcessAction() string {
+	if s.Oxmgr != "" {
+		return s.Oxmgr
+	}
+	return s.Pmc
+}
+
+// AsStep returns the parts of a command that it shares with install and update steps.
+func (c Cmd) AsStep() Step {
+	return Step{
+		Name:           c.Label,
+		Run:            c.Run,
+		Oxmgr:          c.Oxmgr,
+		Pmc:            c.Pmc,
+		RestartProcess: c.RestartProcess,
+		CreateWebProxy: c.CreateWebProxy,
+		DeleteWebProxy: c.DeleteWebProxy,
+	}
 }
 
 type DeleteConfig struct {

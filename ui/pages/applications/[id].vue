@@ -342,55 +342,81 @@
 
 	<!-- Command Execution Dialog -->
 	<NativeDialog v-model="showCommandDialog">
-			<div class="space-y-4">
-				<h2 class="text-base-content font-semibold text-lg">
-					Execute: {{ currentCommand?.label }}
-				</h2>
-				<p class="text-base-content/60 text-sm">{{ currentCommand?.help }}</p>
-				
-				<!-- Input for arguments -->
-				<div v-if="!commandOutput && !commandLoading && currentCommand?.args && currentCommand.args.length" class="space-y-4">
-					<div v-for="argKey in currentCommand.args" :key="argKey" class="space-y-2 text-left">
-						<label class="block text-sm font-medium text-base-content/80">
-							{{ argKey }}
-						</label>
-						<input 
-							type="text" 
-							v-model="commandArgsMap[argKey]" 
-							class="w-full p-2 bg-base-300 border border-base-300 rounded text-sm text-base-content focus:outline-none focus:ring-1 focus:ring-primary-500" 
-							:placeholder="`Enter ${argKey}...`"
-							@keyup.enter="runCommandExecution()"
-						/>
-					</div>
+		<div class="space-y-4">
+			<h2 class="text-base-content font-semibold text-lg flex items-center gap-2">
+				<Icon
+					v-if="commandResult"
+					:name="commandResult.success ? 'mdi:check-circle' : 'mdi:alert-circle'"
+					:class="commandResult.success ? 'text-success' : 'text-error'"
+					size="22"
+				/>
+				Execute: {{ currentCommand?.label }}
+			</h2>
+			<p v-if="!commandResult && !commandLoading" class="text-base-content/60 text-sm">{{ currentCommand?.help }}</p>
+			
+			<!-- Input for arguments -->
+			<div v-if="!commandResult && !commandLoading && currentCommand?.args && currentCommand.args.length" class="space-y-4">
+				<div v-for="argKey in currentCommand.args" :key="argKey" class="space-y-2 text-left">
+					<label class="block text-sm font-medium text-base-content/80">
+						{{ argKey }}
+					</label>
+					<input 
+						type="text" 
+						v-model="commandArgsMap[argKey]" 
+						class="w-full p-2 bg-base-300 border border-base-300 rounded text-sm text-base-content focus:outline-none focus:ring-1 focus:ring-primary-500" 
+						:placeholder="`Enter ${argKey}...`"
+						@keyup.enter="runCommandExecution()"
+					/>
 				</div>
+			</div>
 
-				<div v-if="commandLoading" class="text-center py-4">
-					<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
-					<p class="text-base-content/60">Executing command...</p>
-				</div>
-				
-				<div v-else-if="commandOutput" class="space-y-3">
-					<div>
-						<h4 class="font-medium text-base-content mb-2">Output:</h4>
-						<pre class="bg-base-300 p-3 rounded text-xs font-mono overflow-x-auto max-h-96">{{ commandOutput }}</pre>
-					</div>
-				</div>
+			<!-- Loading state -->
+			<div v-if="commandLoading" class="text-center py-6">
+				<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
+				<p class="text-base-content/60">Executing command...</p>
 			</div>
 			
-			<div class="flex justify-end pt-4 border-t border-base-300 gap-2">
-				<button 
-					v-if="currentCommand?.args && currentCommand.args.length && !commandOutput && !commandLoading"
-					@click="runCommandExecution()" 
-					class="px-4 py-2 btn btn-primary rounded"
+			<!-- Execution Result -->
+			<div v-else-if="commandResult" class="space-y-3">
+				<!-- Success / Error Alert -->
+				<div
+					:class="commandResult.success
+						? 'alert alert-success border border-success/30 text-success-content p-3 rounded-lg'
+						: 'alert alert-error/10 border border-error/30 text-error p-3 rounded-lg'"
 				>
-					Run Command
-				</button>
-				<button @click="showCommandDialog = false" 
-						class="px-4 py-2 btn btn-secondary rounded">
-					Close
-				</button>
+					<p class="text-sm font-medium">
+						{{ commandResult.message || commandResult.error || (commandResult.success ? 'Command executed successfully' : 'Failed to execute command') }}
+					</p>
+				</div>
+
+				<!-- Output Log -->
+				<div v-if="commandResult.output" class="mt-2">
+					<div class="text-[11px] font-semibold text-base-content/60 mb-1">Output:</div>
+					<pre class="bg-base-100 border border-base-300 rounded p-2 text-xs font-mono text-base-content/90 whitespace-pre-wrap max-h-72 overflow-y-auto">{{ commandResult.output }}</pre>
+				</div>
+
+				<!-- Error Details Log -->
+				<div v-if="commandResult.details" class="mt-2">
+					<div class="text-[11px] font-semibold text-error/80 mb-1">Error Details:</div>
+					<pre class="bg-error/10 border border-error/20 rounded p-2 text-xs font-mono text-error whitespace-pre-wrap max-h-48 overflow-y-auto">{{ commandResult.details }}</pre>
+				</div>
 			</div>
-		</NativeDialog>
+		</div>
+		
+		<div class="flex justify-end pt-4 border-t border-base-300 gap-2">
+			<button 
+				v-if="!commandResult && !commandLoading && currentCommand?.args && currentCommand.args.length"
+				@click="runCommandExecution()" 
+				class="px-4 py-2 btn btn-primary rounded"
+			>
+				Run Command
+			</button>
+			<button @click="showCommandDialog = false" 
+					class="px-4 py-2 btn btn-secondary rounded">
+				Close
+			</button>
+		</div>
+	</NativeDialog>
 
 	<!-- File Editor Dialog -->
 	<NativeDialog v-model="showFileEditorDialog">
@@ -454,7 +480,7 @@ const logsLoading = ref(false)
 const filesLoading = ref(false)
 const deleteLoading = ref(false)
 const commandLoading = ref(false)
-const commandOutput = ref('')
+const commandResult = ref(null)
 const commandArgsMap = ref({})
 const showDeleteDialog = ref(false)
 const showCommandDialog = ref(false)
@@ -720,12 +746,13 @@ const deleteApplication = async () => {
 
 	deleteLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.delete(`/applications/${application.value.id}`)
+		const params = deleteKeepData.value ? { keep_data: 'true' } : {}
+		const response = await useNuxtApp().$axiosApi.delete(`/applications/${application.value.id}`, { params })
 		
 		if (response.data.success) {
 			snackbar.add({
 				type: "success",
-				text: "Application deleted successfully"
+				text: response.data.message || "Application deleted successfully"
 			})
 			navigateTo('/applications')
 		} else {
@@ -735,7 +762,7 @@ const deleteApplication = async () => {
 		console.error('Failed to delete application:', error)
 		snackbar.add({
 			type: "error",
-			text: "Failed to delete application"
+			text: error.data?.details || error.data?.error || error.message || "Failed to delete application"
 		})
 	} finally {
 		deleteLoading.value = false
@@ -747,7 +774,7 @@ const executeCommand = async (commandKey, command) => {
 	if (!application.value || commandLoading.value) return
 
 	currentCommand.value = { ...command, key: commandKey }
-	commandOutput.value = ''
+	commandResult.value = null
 	commandArgsMap.value = {}
 
 	// Initialize keys in commandArgsMap
@@ -757,7 +784,7 @@ const executeCommand = async (commandKey, command) => {
 		})
 		showCommandDialog.value = true
 	} else {
-		showCommandDialog.value = true // Show dialog to display loading state
+		showCommandDialog.value = true
 		await runCommandExecution()
 	}
 }
@@ -779,28 +806,28 @@ const runCommandExecution = async () => {
 	}
 
 	commandLoading.value = true
+	commandResult.value = null
+
 	try {
 		const payload = {
 			command: currentCommand.value.key,
 			args: commandArgsMap.value
 		}
 		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/command`, payload)
-		
+		commandResult.value = response.data
+
 		if (response.data.success) {
-			commandOutput.value = response.data.output
 			snackbar.add({
 				type: "success",
-				text: `Command "${currentCommand.value.label}" executed successfully`
+				text: response.data.message || `Command "${currentCommand.value.label}" executed successfully`
 			})
-		} else {
-			throw new Error(response.data.message || `Failed to execute command`)
 		}
 	} catch (error) {
 		console.error('Failed to execute command:', error)
-		commandOutput.value = error.response?.data?.output || error.response?.data?.details || error.response?.data?.error || error.message
+		commandResult.value = error.data || { error: error.message || 'Failed to execute command' }
 		snackbar.add({
 			type: "error",
-			text: `Failed to execute command`
+			text: commandResult.value.error || 'Failed to execute command'
 		})
 	} finally {
 		commandLoading.value = false

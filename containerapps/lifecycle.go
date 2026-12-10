@@ -3,6 +3,7 @@ package containerapps
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 
 	"containerapps/manifest"
@@ -52,26 +53,31 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 
 // DeleteContainerAppInternal cleans up a container application.
 // It deliberately avoids loading the manifest so apps remain deletable even if their manifest is unavailable.
-func DeleteContainerAppInternal(app *repository.Application) error {
+// With keepData, the containers are removed but volumes, files and web configs stay.
+func DeleteContainerAppInternal(app *repository.Application, keepData bool) error {
 	db := repository.GetDB()
 	var containerApp repository.ContainerApp
-	if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
-		return fmt.Errorf("container metadata not found: %w", err)
-	}
+	hasContainerApp := db.Where("application_id = ?", app.ID).First(&containerApp).Error == nil
 
 	// 1. Run compose down and host files removal
-	if err := RunDelete(app.Path); err != nil {
-		return fmt.Errorf("failed to run delete: %w", err)
+	if err := RunDelete(app.Path, keepData); err != nil {
+		log.Printf("[delete] Warning: container RunDelete failed for %s: %v", app.Title, err)
 	}
 
 	// 2. Drop Webserver configs if configured
-	if app.Domain != "" {
+	if app.Domain != "" && !keepData {
 		webservers.DeleteWebConfigInternal(app.Domain)
+		shell.ExecuteCommand("systemctl reload nginx || true")
+		shell.ExecuteCommand("systemctl reload caddy || true")
 	}
 
 	// 3. Remove GORM records
-	db.Delete(containerApp)
-	db.Delete(app)
+	if hasContainerApp {
+		db.Delete(&containerApp)
+	}
+	if err := db.Delete(app).Error; err != nil {
+		return fmt.Errorf("failed to remove application record from database: %w", err)
+	}
 
 	return nil
 }

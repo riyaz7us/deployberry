@@ -19,4 +19,21 @@ func RegisterRoutes(r *gin.RouterGroup) {
 		pm2.POST("/save", Pm2Save)
 		pm2.POST("/resurrect", Pm2Resurrect)
 	}
+
+	oxmgr := r.Group("/oxmgr")
+	{
+		// Oxmgr routes
+		oxmgr.GET("/installed", OxmgrInstalled)
+		oxmgr.POST("/install", OxmgrInstall)
+		oxmgr.GET("/list", OxmgrList)
+		oxmgr.GET("/logs/:name", OxmgrLogs)
+		oxmgr.POST("/start", OxmgrStartAll)
+		oxmgr.POST("/stop", OxmgrStopAll)
+		oxmgr.POST("/restart", OxmgrRestartAll)
+		oxmgr.POST("/process/create", OxmgrProcessCreate)
+		oxmgr.POST("/process/start", OxmgrProcessStart)
+		oxmgr.POST("/process/stop", OxmgrProcessStop)
+		oxmgr.POST("/process/restart", OxmgrProcessRestart)
+		oxmgr.POST("/process/delete", OxmgrProcessDelete)
+	}
 }

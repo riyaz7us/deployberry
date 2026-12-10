@@ -18,8 +18,7 @@ import (
 func pyenvCommandWithEnv(args ...string) (string, error) {
 	cmd := exec.Command("pyenv", args...)
 
-	homeDir, _ := os.UserHomeDir()
-	pyenvRoot := filepath.Join(homeDir, ".pyenv")
+	pyenvRoot := "/usr/local/pyenv"
 	bin := filepath.Join(pyenvRoot, "bin")
 
 	env := append(os.Environ(),
@@ -35,8 +34,8 @@ func pyenvCommandWithEnv(args ...string) (string, error) {
 // ensurePyenvInstalled checks for pyenv and installs it if missing (Linux only)
 func ensurePyenvInstalled() error {
 	// Check PATH first
-	homeDir, _ := os.UserHomeDir()
-	pyenvBin := filepath.Join(homeDir, ".pyenv", "bin")
+	pyenvRoot := "/usr/local/pyenv"
+	pyenvBin := filepath.Join(pyenvRoot, "bin")
 	if _, err := exec.LookPath("pyenv"); err == nil {
 		// Always ensure pyenv bin is in PATH for current process
 		os.Setenv("PATH", pyenvBin+":"+os.Getenv("PATH"))
@@ -53,7 +52,9 @@ func ensurePyenvInstalled() error {
 	}
 	installScript := `#!/bin/bash
 set -e
+export PYENV_ROOT="/usr/local/pyenv"
 curl -sSL https://pyenv.run | bash
+chmod -R 777 /usr/local/pyenv
 `
 	cmd := exec.Command("bash", "-c", installScript)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -67,8 +68,7 @@ curl -sSL https://pyenv.run | bash
 
 // pythonPathForVersion returns the absolute python executable path under pyenv for a given version
 func pythonPathForVersion(version string) string {
-	homeDir, _ := os.UserHomeDir()
-	return filepath.Join(homeDir, ".pyenv", "versions", version, "bin", "python")
+	return filepath.Join("/usr/local/pyenv", "versions", version, "bin", "python")
 }
 
 // Create a virtual environment using a specific Python version

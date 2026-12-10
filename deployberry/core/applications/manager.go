@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"deployberry/core/applications/appinstaller"
@@ -46,7 +47,7 @@ type WebserverConfig struct {
 
 // ProcessConfig represents process manager configuration
 type ProcessConfig struct {
-	Manager   string `json:"manager"` // pm2, systemd, none
+	Manager   string `json:"manager"` // oxmgr, systemd, none
 	PID       int    `json:"pid,omitempty"`
 	Status    string `json:"status"`
 	StartTime string `json:"start_time"`
@@ -450,7 +451,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 	}
 }
 
-// DeleteApplication deletes an application by executing the delete command from manifest
+// DeleteApplication deletes an application by executing manifest delete lifecycle and wiping all resources
 func DeleteApplication(c *gin.Context) {
 	appID := c.Param("id")
 
@@ -461,8 +462,10 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
+	keepData := c.Query("keep_data") == "true"
+
 	if app.Language == "docker" || app.Language == "podman" {
-		if err := containerapps.DeleteContainerAppInternal(&app); err != nil {
+		if err := containerapps.DeleteContainerAppInternal(&app, keepData); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error":   "Failed to delete container app",
 				"details": err.Error(),
@@ -476,44 +479,12 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
-	// Load manifest
-	manifest, err := appinstaller.FetchManifest(app.Provider)
-	if err != nil {
-		// If we cannot fetch the manifest, we still delete the GORM record as a fallback
-		if err := db.Delete(&app).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove application from database"})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"message": "Application deleted from database (manifest fetch failed, skipped uninstall hooks)",
-		})
-		return
-	}
-
-	// Prepare variables
-	var variables map[string]string
-	if app.Variables != "" {
-		json.Unmarshal([]byte(app.Variables), &variables)
-	} else {
-		variables = make(map[string]string)
-	}
-	variables["APP_PATH"] = app.Path
-	variables["APP_NAME"] = app.Title
-	variables["DOMAIN"] = app.Domain
-
-	// Execute delete command from manifest
-	if _, err := appinstaller.RunCommand(manifest, "delete", variables); err != nil {
+	// Native / manifest app deletion
+	if err := appinstaller.DeleteNativeAppInternal(&app, keepData); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to execute delete command",
+			"error":   "Failed to delete application",
 			"details": err.Error(),
 		})
-		return
-	}
-
-	// Remove from database
-	if err := db.Delete(&app).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove application from database"})
 		return
 	}
 
@@ -523,7 +494,7 @@ func DeleteApplication(c *gin.Context) {
 	})
 }
 
-// UpdateApplication updates an application by executing the update command from manifest
+// UpdateApplicationManifest updates an application by executing the update steps or command from manifest
 func UpdateApplicationManifest(c *gin.Context) {
 	appID := c.Param("id")
 
@@ -573,12 +544,45 @@ func UpdateApplicationManifest(c *gin.Context) {
 	variables["APP_NAME"] = app.Title
 	variables["DOMAIN"] = app.Domain
 
-	// Execute update command from manifest
-	output, err := appinstaller.RunCommand(manifest, "update", variables)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to execute update command",
-			"details": err.Error(),
+	// Fetch DB credentials if present
+	var dbCreds []repository.DatabaseCredential
+	if err := db.Where("app_id = ?", app.ID).Find(&dbCreds).Error; err == nil && len(dbCreds) > 0 {
+		variables["DB_NAME"] = dbCreds[0].Database
+		variables["DB_USER"] = dbCreds[0].Username
+		variables["DB_PASS"] = dbCreds[0].Password
+		variables["DB_HOST"] = "localhost"
+	}
+
+	var output string
+	if len(manifest.Update) > 0 || manifest.Hooks.PreUpdate != "" || manifest.Hooks.PostUpdate != "" {
+		steps, err := appinstaller.RunUpdate(manifest, variables)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":   "Failed to execute update lifecycle",
+				"details": err.Error(),
+			})
+			return
+		}
+		var outputs []string
+		for _, s := range steps {
+			if s.Output != "" {
+				outputs = append(outputs, fmt.Sprintf("[%s]: %s", s.Name, s.Output))
+			}
+		}
+		output = strings.Join(outputs, "\n")
+	} else if _, exists := manifest.Commands["update"]; exists {
+		var err error
+		output, err = appinstaller.RunCommand(manifest, "update", variables)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":   "Failed to execute update command",
+				"details": err.Error(),
+			})
+			return
+		}
+	} else {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "No update steps or update command defined in manifest",
 		})
 		return
 	}

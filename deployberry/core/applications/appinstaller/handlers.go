@@ -17,6 +17,7 @@ import (
 	"deployberry/core/databases"
 	"deployberry/core/dbops"
 	"deployberry/core/languages"
+	"deployberry/core/processes"
 	"shared/webservers"
 	"shared/repository"
 	"shared/shell"
@@ -604,19 +605,13 @@ func InstallHandler(c *gin.Context) {
 	}
 
 	// 6. Setup Process Manager
-	if m.Process.Manager == "pm2" {
-		entryPoint := m.Process.Start
-		if entryPoint == "" {
-			entryPoint = vars["ENTRY_POINT"]
+	message := "Installed successfully"
+	if startCmd := processStartCommand(m, vars); m.Process.IsManaged() && startCmd != "" {
+		if out, err := processes.StartProcess(processName(m, vars), startCmd, appPath); err != nil {
+			log.Printf("[handler] App %s installed, but its process did not start: %v (output: %s)", req.AppName, err, out)
+			message = fmt.Sprintf("Installed, but the application process did not start: %v", err)
+			steps = append(steps, StepResult{Index: len(steps), Name: "Start process", Output: out, Error: err})
 		}
-		if entryPoint == "" {
-			entryPoint = "server.js"
-		}
-
-		entryPoint = shell.SubstituteVars(entryPoint, vars)
-
-		pm2Cmd := fmt.Sprintf("pm2 start %s --name %s && pm2 save", entryPoint, shell.EscapeShellArg(req.AppName))
-		shell.ExecuteAsAppUser(pm2Cmd, appPath)
 	}
 
 	// Ensure all deployed/created/compiled files are owned by the restricted app user and group
@@ -625,7 +620,38 @@ func InstallHandler(c *gin.Context) {
 	// Update status to installed
 	db.Model(app).Update("status", "installed")
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Installed successfully", "steps": steps})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": message, "steps": steps})
+}
+
+// BuildAppVars prepares a complete variables map for an application,
+// merging saved custom variables, paths, domain, and linked database credentials.
+func BuildAppVars(app *repository.Application) map[string]string {
+	vars := make(map[string]string)
+	if app == nil {
+		return vars
+	}
+	if app.Variables != "" {
+		_ = json.Unmarshal([]byte(app.Variables), &vars)
+	}
+	if vars == nil {
+		vars = make(map[string]string)
+	}
+	vars["APP_PATH"] = app.Path
+	vars["APP_NAME"] = app.Title
+	vars["DOMAIN"] = app.Domain
+
+	db := repository.GetDB()
+	var dbCreds []repository.DatabaseCredential
+	if err := db.Where("app_id = ?", app.ID).Find(&dbCreds).Error; err == nil && len(dbCreds) > 0 {
+		vars["DB_NAME"] = dbCreds[0].Database
+		vars["DB_USER"] = dbCreds[0].Username
+		vars["DB_PASS"] = dbCreds[0].Password
+		vars["DB_HOST"] = "localhost"
+		if dbCreds[0].Port != 0 {
+			vars["DB_PORT"] = strconv.Itoa(dbCreds[0].Port)
+		}
+	}
+	return vars
 }
 
 func CommandHandler(c *gin.Context) {
@@ -642,10 +668,15 @@ func CommandHandler(c *gin.Context) {
 		return
 	}
 
-	vars := map[string]string{
-		"APP_PATH": req.AppPath,
-		"ARGS":     req.Args,
+	vars := make(map[string]string)
+	db := repository.GetDB()
+	var app repository.Application
+	if err := db.Where("path = ?", req.AppPath).First(&app).Error; err == nil {
+		vars = BuildAppVars(&app)
+	} else {
+		vars["APP_PATH"] = req.AppPath
 	}
+	vars["ARGS"] = req.Args
 
 	output, err := RunCommand(m, req.Command, vars)
 	if err != nil {
@@ -670,7 +701,15 @@ func UpdateHandler(c *gin.Context) {
 		return
 	}
 
-	vars := map[string]string{"APP_PATH": req.AppPath}
+	vars := make(map[string]string)
+	db := repository.GetDB()
+	var app repository.Application
+	if err := db.Where("path = ?", req.AppPath).First(&app).Error; err == nil {
+		vars = BuildAppVars(&app)
+	} else {
+		vars["APP_PATH"] = req.AppPath
+	}
+
 	steps, err := RunUpdate(m, vars)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
@@ -680,17 +719,128 @@ func UpdateHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Updated successfully", "steps": steps})
 }
 
+// shouldDropDatabase decides whether deleting an app also drops its database. A manifest can opt
+// out with `drop_database: false`; without a manifest the app is wiped completely.
+func shouldDropDatabase(m *manifest.Manifest, keepData bool) bool {
+	if keepData {
+		return false
+	}
+	return m == nil || m.Delete.DropDatabase
+}
+
+// DeleteNativeAppInternal cleans up a manifest-based native application.
+// It executes manifest hooks (if available), stops process managers, drops web configs and databases,
+// deletes application files, and removes all database records, continuing past errors to ensure a clean wipe.
+func DeleteNativeAppInternal(app *repository.Application, keepData bool) error {
+	db := repository.GetDB()
+
+	// 1. Prepare variables map
+	vars := BuildAppVars(app)
+
+	// Fetch linked database credentials if any for DB cleanup
+	var dbCreds []repository.DatabaseCredential
+	_ = db.Where("app_id = ?", app.ID).Find(&dbCreds).Error
+
+	// 2. Fetch manifest (if available)
+	m, err := FetchManifest(app.Provider)
+	if err != nil {
+		log.Printf("[delete] Warning: Manifest '%s' fetch failed: %v. Proceeding with best-effort cleanup.", app.Provider, err)
+	}
+
+	// 3. Pre-delete hooks execution
+	if m != nil {
+		if m.Hooks.PreDelete != "" {
+			log.Printf("[delete] Executing hooks.pre_delete for %s...", app.Title)
+			if out, err := ExecWithSubstitute(m.Hooks.PreDelete, vars); err != nil {
+				log.Printf("[delete] Warning: hooks.pre_delete failed: %v (output: %s)", err, out)
+			}
+		}
+
+		if m.Delete.PreDelete != "" {
+			log.Printf("[delete] Executing delete.pre_delete for %s...", app.Title)
+			if out, err := ExecWithSubstitute(m.Delete.PreDelete, vars); err != nil {
+				log.Printf("[delete] Warning: delete.pre_delete failed: %v (output: %s)", err, out)
+			}
+		}
+	}
+
+	// 4. Process Manager cleanup
+	if err := processes.CleanupProcess(processName(m, vars)); err != nil {
+		log.Printf("[delete] Warning: failed to remove process of %s: %v", app.Title, err)
+	}
+
+	// 5. Webserver Config Cleanup
+	shouldRemoveWebserver := true
+	if keepData {
+		shouldRemoveWebserver = false
+	} else if m != nil && !m.Delete.RemoveWebserverConfig && app.Domain == "" {
+		shouldRemoveWebserver = false
+	}
+	if shouldRemoveWebserver && app.Domain != "" {
+		log.Printf("[delete] Removing webserver config for domain %s...", app.Domain)
+		webservers.DeleteWebConfigInternal(app.Domain)
+		shell.ExecuteCommand("systemctl reload nginx || true")
+		shell.ExecuteCommand("systemctl reload caddy || true")
+	}
+
+	// 6. Database and User Cleanup
+	if shouldDropDatabase(m, keepData) {
+		for _, cred := range dbCreds {
+			log.Printf("[delete] Dropping database '%s' and user '%s' (%s)...", cred.Database, cred.Username, cred.Type)
+			provider, err := dbops.GetProvider(cred.Type)
+			if err == nil {
+				if err := provider.DeleteDatabaseInternal(cred.Database); err != nil {
+					log.Printf("[delete] Warning: failed to delete database %s: %v", cred.Database, err)
+				}
+				if err := provider.DeleteUserInternal(cred.Username); err != nil {
+					log.Printf("[delete] Warning: failed to delete database user %s: %v", cred.Username, err)
+				}
+			} else {
+				log.Printf("[delete] Warning: could not get DB provider for '%s': %v", cred.Type, err)
+			}
+		}
+		db.Where("app_id = ?", app.ID).Delete(&repository.DatabaseCredential{})
+	}
+
+	// 7. Remove App Files
+	shouldRemoveFiles := true
+	if keepData {
+		shouldRemoveFiles = false
+	} else if m != nil && !m.Delete.RemoveFiles {
+		shouldRemoveFiles = false
+	}
+	if shouldRemoveFiles {
+		appPath := strings.TrimSpace(app.Path)
+		if appPath != "" && appPath != "/" && appPath != "/root" && appPath != "/home" && len(appPath) > 3 {
+			log.Printf("[delete] Removing application directory: %s", appPath)
+			res := shell.ExecuteCommand(fmt.Sprintf("rm -rf %s", shell.EscapeShellArg(appPath)))
+			if res.Error != nil {
+				log.Printf("[delete] Warning: failed to remove directory %s: %v", appPath, res.Error)
+			}
+		}
+	}
+
+	// 8. Post-Delete Hook
+	if m != nil && m.Hooks.PostDelete != "" {
+		log.Printf("[delete] Executing hooks.post_delete for %s...", app.Title)
+		if out, err := ExecWithSubstitute(m.Hooks.PostDelete, vars); err != nil {
+			log.Printf("[delete] Warning: hooks.post_delete failed: %v (output: %s)", err, out)
+		}
+	}
+
+	// 9. Remove from database
+	if err := db.Delete(app).Error; err != nil {
+		return fmt.Errorf("failed to remove application record from database: %w", err)
+	}
+
+	log.Printf("[delete] Application %s (%d) deleted successfully.", app.Title, app.ID)
+	return nil
+}
+
 func DeleteHandler(c *gin.Context) {
-	slug := c.Param("slug")
 	var req AppActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
-		return
-	}
-
-	m, err := FetchManifest(slug)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
 
@@ -702,45 +852,12 @@ func DeleteHandler(c *gin.Context) {
 		return
 	}
 
-	// 2. Run shell deletion hooks (pre_delete + remove files)
-	vars := map[string]string{"APP_PATH": req.AppPath, "APP_NAME": app.Title}
-	if err := RunDelete(m, vars); err != nil {
+	keepData := c.Query("keep_data") == "true"
+	if err := DeleteNativeAppInternal(&app, keepData); err != nil {
+		log.Printf("[delete] Failed to delete %s: %v", app.Title, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-
-	// 3. Process Manager cleanup (PM2) - securely escaped
-	if m.Process.Manager == "pm2" {
-		shell.ExecuteAsAppUser(fmt.Sprintf("pm2 delete %s && pm2 save", shell.EscapeShellArg(app.Title)), "")
-	}
-
-	// 4. Drop Webserver configs natively
-	if m.Delete.RemoveWebserverConfig {
-		webservers.DeleteWebConfigInternal(app.Domain)
-		shell.ExecuteCommand("systemctl reload nginx || true")
-		shell.ExecuteCommand("systemctl reload caddy || true")
-	}
-
-	// 5. Drop Database natively via the correct DB provider using credentials
-	if m.Delete.DropDatabase {
-		var dbCred repository.DatabaseCredential
-		if err := db.Where("app_id = ?", app.ID).First(&dbCred).Error; err == nil {
-			provider, err := dbops.GetProvider(dbCred.Type)
-			if err == nil {
-				if err := provider.DeleteDatabaseInternal(dbCred.Database); err != nil {
-					log.Printf("Error deleting database %s: %v", dbCred.Database, err)
-				}
-				if err := provider.DeleteUserInternal(dbCred.Username); err != nil {
-					log.Printf("Error deleting database user %s: %v", dbCred.Username, err)
-				}
-			} else {
-				log.Printf("Error getting database provider for drop: %v", err)
-			}
-		}
-	}
-
-	// 6. Remove from DB
-	db.Where("path = ?", req.AppPath).Delete(&repository.Application{})
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application deleted successfully"})
 }
