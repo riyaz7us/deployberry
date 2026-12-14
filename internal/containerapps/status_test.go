@@ -86,18 +86,3 @@ func TestOwnsContainer(t *testing.T) {
 	}
 }
 
-func TestBroadcastKeepsLastChange(t *testing.T) {
-	b := &broadcast{subs: make(map[chan struct{}]struct{})}
-	changed, unsubscribe := b.subscribe()
-	b.notify()
-	b.notify() // must not block on a subscriber that is busy
-	select {
-	case <-changed:
-	default:
-		t.Error("subscriber was not notified")
-	}
-	unsubscribe()
-	if len(b.subs) != 0 {
-		t.Error("subscriber was not removed")
-	}
-}

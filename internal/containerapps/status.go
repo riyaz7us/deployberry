@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/live"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
 
@@ -175,6 +176,12 @@ func inspectApp(ctx context.Context, app *repository.Application, projectName st
 	return result, nil
 }
 
+// AppContainers returns the details of an app's containers, also of stopped ones.
+func AppContainers(ctx context.Context, app *repository.Application) ([]*docker.Container, error) {
+	_, containers, err := liveStatus(ctx, app)
+	return containers, err
+}
+
 // liveStatus asks docker for the app's current status.
 func liveStatus(ctx context.Context, app *repository.Application) (string, []*docker.Container, error) {
 	all, err := dockerClient.ComposeContainers(ctx)
@@ -218,7 +225,7 @@ func RefreshStatus(app *repository.Application) error {
 		return err
 	}
 	containerStates.set(app.ID, containers)
-	defer statusChanges.notify()
+	defer statusChanges.Notify()
 	return storeStatus(app, status)
 }
 
@@ -363,7 +370,7 @@ func (w *statusWatcher) check(ctx context.Context) error {
 	}
 	// One notification for all changes of this check. Also without a new status, because the state of
 	// single containers may have changed.
-	defer statusChanges.notify()
+	defer statusChanges.Notify()
 	if !connected {
 		containerStates.clear()
 		for i := range apps {
@@ -416,33 +423,5 @@ func (w *statusWatcher) check(ctx context.Context) error {
 	return nil
 }
 
-// broadcast wakes every subscriber. Each wakes at least once after the last notify, however slow it is.
-type broadcast struct {
-	mu   sync.Mutex
-	subs map[chan struct{}]struct{}
-}
-
-var statusChanges = &broadcast{subs: make(map[chan struct{}]struct{})}
-
-func (b *broadcast) subscribe() (<-chan struct{}, func()) {
-	ch := make(chan struct{}, 1)
-	b.mu.Lock()
-	b.subs[ch] = struct{}{}
-	b.mu.Unlock()
-	return ch, func() {
-		b.mu.Lock()
-		delete(b.subs, ch)
-		b.mu.Unlock()
-	}
-}
-
-func (b *broadcast) notify() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for ch := range b.subs {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-}
+// statusChanges reports changes to apps and their containers.
+var statusChanges = live.NewBroadcast()

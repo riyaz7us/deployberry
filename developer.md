@@ -16,9 +16,10 @@ internal/
   server/               startup, HTTP engine, login and the authenticated /api group
   cli/                  CLI commands (install, register, register-agent, ...)
   containerapps/        Docker Compose apps: registry, install, lifecycle, /applications API
+  containerapps/backups/  backup and restore of these apps
   core/                 panel-only features: file manager, firewall, Caddy (proxy), server stats
   shared/               config, panel database, shell, files, firewall, Caddy install and sites,
-                        Docker Engine API client, live data
+                        Docker Engine API client, live data, restic
 ui/                     Nuxt app; ui.go embeds and serves its generated dist/
 ```
 
@@ -125,6 +126,7 @@ One stream of server-sent events for everything that changes by itself. Each eve
 |---|---|
 | `apps` | Status and containers of all applications |
 | `app:<id>` | One application, with the CPU and memory use of its running containers: `cpu_percent` (100 is one core), `memory` and `memory_limit` in bytes |
+| `backups`, `backups:<app id>` | All backups, or those of one application, with their progress |
 | `server` | CPU, memory and disk use of the server (full panel only) |
 
 A topic is collected once for all viewers, and only while someone watches it. To add one, register a source with `live.Register` (`internal/shared/live`) and read it in the UI with `useLive(topic, callback)`. The UI opens one connection per browser tab for all its topics.
@@ -266,6 +268,78 @@ Lists editable files. Container apps have none: their compose file and `.env` ar
 
 #### `DELETE /api/applications/:id`
 Stops and removes the compose stack. Without `?keep_data=true` it also removes the app's volumes, files and Caddy site.
+
+---
+
+### 💾 Backups
+
+Backups are [restic](https://restic.net) snapshots. The panel downloads a fixed restic release on first use and checks its checksum. Only changed data is stored, encrypted with the recovery key. They are kept on the server (`/var/lib/deployberry/backups/restic`), on S3-compatible storage, or on both. With both, each backup is complete once it is stored on the server, and is then copied to S3.
+
+A backup contains:
+- The app's folder: compose file, `.env` and source code.
+- MySQL, MariaDB and PostgreSQL databases, exported as SQL while they run, with all databases, users and permissions. MariaDB roles are not included. If only the app's own database user is known (random root password), only what that user can see is exported.
+- All other volumes of the app, as files. This includes the files of databases that are stopped.
+
+Not included are folders outside of the app's folder, volumes shared with other apps, and volumes on network storage. Each backup lists these as warnings.
+
+Compose files can control this with labels on a service:
+
+| Label | Effect |
+|---|---|
+| `deployberry.backup.database` | `mariadb`, `mysql` or `postgres` exports the service's database; `none` copies its files. Without it, the official images are recognized. |
+| `deployberry.backup.exclude` | Folders inside the container that are left out, separated by commas |
+| `deployberry.backup.stop` | `"true"` stops the service while its files are copied |
+
+A restore replaces the app's folder, volumes and databases. The previous data is only renamed until the restored app has started. If a step fails, or the panel is stopped in between, it is put back.
+
+An app can do one thing at a time: while it is backed up, restored or updated, other operations on it return `409 Conflict`.
+
+#### `POST /api/applications/:id/backups`
+Starts a backup and returns its `id` (`202 Accepted`). With `{"stop_app": true}`, all services except exported databases are stopped during the backup.
+
+#### `GET /api/backups`
+Lists backups, with `?app_id=` those of one application. `status`, `remote_status` (copy to S3) and `restore_status` are `queued`, `running`, `completed` or `failed`. Backups stay when their application is deleted.
+
+#### `POST /api/backups/:id/restore`
+Restores the application. Its current state is backed up first, unless the request has `{"safety_backup": false}`.
+
+#### `POST /api/backups/:id/upload`
+Copies a backup to S3 that is stored only on the server.
+
+#### `POST /api/backups/:id/download`
+Returns a `url` that downloads the backup as `.tar.gz`, once and within a minute.
+
+#### `DELETE /api/backups/:id`
+Deletes a backup from the server and from S3.
+
+#### `GET /api/backups/settings`, `PUT /api/backups/settings`
+Where backups are stored. New settings are tried before they are saved. The secret key is never returned; leave it out to keep it.
+```json
+{
+  "local": true,
+  "s3": {
+    "enabled": true,
+    "endpoint": "https://s3.example.com",
+    "region": "us-east-1",
+    "bucket": "my-backups",
+    "folder": "deployberry/server-1",
+    "access_key": "...",
+    "secret_key": "..."
+  }
+}
+```
+
+#### `GET /api/backups/recovery-key`
+Returns the key that encrypts all backups. Keep a copy outside of the server.
+
+#### Recovering after the server was lost
+The panel cannot import backups from S3 yet. Any restic program opens them with the recovery key:
+```bash
+export RESTIC_PASSWORD="recovery key" AWS_ACCESS_KEY_ID="..." AWS_SECRET_ACCESS_KEY="..."
+restic -r s3:https://s3.example.com/my-backups/deployberry/server-1 snapshots
+restic -r s3:https://s3.example.com/my-backups/deployberry/server-1 restore SNAPSHOT_ID --target ./restored
+```
+The restored files include `backup.json`, which describes the app and its volumes, and the database exports.
 
 ---
 

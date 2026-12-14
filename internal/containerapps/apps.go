@@ -282,6 +282,12 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 			return
 		}
 
+		unlock, ok := lockForRequest(c, app.ID, commandName)
+		if !ok {
+			return
+		}
+		defer unlock()
+
 		var output string
 		var err error
 		if isContainerApp(app) {
@@ -303,7 +309,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 
 		if !isContainerApp(app) {
 			_ = storeStatus(app, statusAfter[commandName])
-			statusChanges.notify()
+			statusChanges.Notify()
 		}
 
 		c.JSON(http.StatusOK, gin.H{
@@ -329,6 +335,12 @@ func DeleteApplication(c *gin.Context) {
 	if !ok {
 		return
 	}
+
+	unlock, ok := lockForRequest(c, app.ID, "delete")
+	if !ok {
+		return
+	}
+	defer unlock()
 
 	keepData := c.Query("keep_data") == "true"
 	if !isContainerApp(app) && OtherApps != nil {
@@ -372,6 +384,12 @@ func UpdateApplicationManifest(c *gin.Context) {
 	if !ok {
 		return
 	}
+
+	unlock, ok := lockForRequest(c, app.ID, "update")
+	if !ok {
+		return
+	}
+	defer unlock()
 
 	response := gin.H{"success": true, "message": "Application updated successfully"}
 	if isContainerApp(app) {

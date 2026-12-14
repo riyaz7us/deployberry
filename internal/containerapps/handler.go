@@ -83,6 +83,11 @@ func UpdateHandler(c *gin.Context) {
 		return
 	}
 
+	unlock, ok := lockForRequest(c, app.ID, "update")
+	if !ok {
+		return
+	}
+	defer unlock()
 	steps, err := UpdateContainerAppInternal(app)
 	refreshAfterAction(app)
 	if err != nil {
@@ -106,6 +111,11 @@ func DeleteHandler(c *gin.Context) {
 		return
 	}
 
+	unlock, ok := lockForRequest(c, app.ID, "delete")
+	if !ok {
+		return
+	}
+	defer unlock()
 	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return

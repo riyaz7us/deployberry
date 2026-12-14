@@ -21,6 +21,12 @@ export const getStatusClass = (status) => statuses[status]?.class || 'bg-gray-50
 export const getStatusHelp = (status) => statuses[status]?.help || ''
 export const isAppActive = (status) => activeStatuses.includes(status)
 
+export const formatBytes = (bytes) => {
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`
+  const mb = bytes / 1024 / 1024
+  return mb < 1024 ? `${mb.toFixed(mb < 10 ? 1 : 0)} MB` : `${(mb / 1024).toFixed(1)} GB`
+}
+
 // A container's state in words and as a text color
 export const getContainerState = (c) => {
   if (c.oom_killed) return 'out of memory'

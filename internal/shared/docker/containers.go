@@ -25,12 +25,14 @@ type ContainerSummary struct {
 
 // Container holds the details of one container that the panel uses.
 type Container struct {
-	ID           string `json:"Id"`
-	Name         string `json:"Name"` // starts with a slash
-	RestartCount int    `json:"RestartCount"`
-	State        State  `json:"State"`
+	ID           string  `json:"Id"`
+	Name         string  `json:"Name"` // starts with a slash
+	RestartCount int     `json:"RestartCount"`
+	State        State   `json:"State"`
+	Mounts       []Mount `json:"Mounts"`
 	Config       struct {
 		Image  string            `json:"Image"`
+		Env    []string          `json:"Env"`
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 	HostConfig struct {
@@ -121,4 +123,34 @@ func (c *Client) StateEvents(ctx context.Context, connected func(), handle func(
 		}
 		handle(event)
 	}
+}
+
+// Mount is storage that is attached to a container.
+type Mount struct {
+	Type        string `json:"Type"` // volume, bind or tmpfs
+	Name        string `json:"Name"` // of a volume
+	Source      string `json:"Source"`
+	Destination string `json:"Destination"`
+	RW          bool   `json:"RW"`
+}
+
+// Volume holds the details of a volume.
+type Volume struct {
+	Name       string            `json:"Name"`
+	Driver     string            `json:"Driver"`
+	Mountpoint string            `json:"Mountpoint"`
+	Labels     map[string]string `json:"Labels"`
+	Options    map[string]string `json:"Options"` // set for storage elsewhere, such as NFS
+}
+
+// LabelAnonymous marks volumes that docker created without a name.
+const LabelAnonymous = "com.docker.volume.anonymous"
+
+// Volume returns the details of a volume, or ErrNotFound.
+func (c *Client) Volume(ctx context.Context, name string) (*Volume, error) {
+	var volume Volume
+	if err := c.getJSON(ctx, "/volumes/"+url.PathEscape(name), nil, &volume); err != nil {
+		return nil, err
+	}
+	return &volume, nil
 }

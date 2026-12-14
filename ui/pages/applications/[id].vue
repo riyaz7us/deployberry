@@ -183,6 +183,23 @@
 				</div>
 			</div>
 
+			<!-- Backups -->
+			<div v-if="application.runtime === 'docker'" class="card p-4 bg-base-200 space-y-3">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h3 class="font-semibold text-base-content">Backups</h3>
+					<div class="flex flex-wrap items-center gap-4">
+						<label class="flex items-center gap-2 text-xs"
+								title="Databases such as MySQL, MariaDB and PostgreSQL are always consistent. Use this for apps that keep other data in use, such as SQLite.">
+							<input type="checkbox" v-model="stopForBackup" class="checkbox checkbox-xs">
+							Stop the app during the backup
+						</label>
+						<button @click="startBackup()" :disabled="backupRunning" class="btn btn-sm btn-primary">Back up now</button>
+					</div>
+				</div>
+				<p v-if="!backups" class="text-sm text-base-content/60">Loading…</p>
+				<BackupList v-else :backups="backups" />
+			</div>
+
 			<!-- File Management -->
 			<div v-if="editableFiles && editableFiles.length" class="card p-4 bg-base-200">
 				<div class="flex items-center justify-between mb-4">
@@ -307,7 +324,7 @@
 	<NativeDialog v-model="showDeleteDialog">
 			<div class="space-y-4">
 				<h2 class="text-base-content font-semibold text-lg">Delete Application</h2>
-				<p class="text-base-content/60">Are you sure you want to delete this application? This action cannot be undone.</p>
+				<p class="text-base-content/60">Are you sure you want to delete this application? This action cannot be undone. Its backups are kept; you can download and delete them on the Backups page.</p>
 				
 				<div class="space-y-2">
 					<label class="flex items-center gap-2">
@@ -602,9 +619,23 @@ useLive(`app:${route.params.id}`, (app) => {
 	if (application.value) application.value.status = app.status
 })
 
-const formatBytes = (bytes) => {
-	const mb = bytes / 1024 / 1024
-	return mb < 1024 ? `${mb.toFixed(mb < 10 ? 1 : 0)} MB` : `${(mb / 1024).toFixed(1)} GB`
+// Backups
+const backups = ref(null)
+const stopForBackup = ref(false)
+const startingBackup = ref(false)
+useLive(`backups:${route.params.id}`, (data) => { backups.value = data })
+const backupRunning = computed(() => startingBackup.value ||
+	(backups.value || []).some(b => [b.status, b.restore_status].some(status => ['queued', 'running'].includes(status))))
+
+const startBackup = async () => {
+	startingBackup.value = true
+	try {
+		await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/backups`, { stop_app: stopForBackup.value })
+	} catch (error) {
+		snackbar.add({ type: "error", text: error.data?.error || error.message })
+	} finally {
+		startingBackup.value = false
+	}
 }
 
 // Load application logs

@@ -59,7 +59,7 @@ func liveApp(id uint, status string) LiveApp {
 // watchApps publishes the status and containers of all apps after every change. It asks docker for
 // nothing: WatchStatus keeps these up to date anyway.
 func watchApps(ctx context.Context, publish func(any)) {
-	changed, unsubscribe := statusChanges.subscribe()
+	changed, unsubscribe := statusChanges.Subscribe()
 	defer unsubscribe()
 	for {
 		var apps []repository.Application
@@ -82,7 +82,7 @@ func watchApps(ctx context.Context, publish func(any)) {
 
 // watchApp publishes one app with the resource usage of its running containers.
 func watchApp(ctx context.Context, id uint, publish func(any)) {
-	changed, unsubscribe := statusChanges.subscribe()
+	changed, unsubscribe := statusChanges.Subscribe()
 	defer unsubscribe()
 	meter := usageMeter{read: dockerClient.Usage, last: make(map[string]measurement)}
 

@@ -93,11 +93,48 @@ type WebConfig struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 }
 
+// Backup is a snapshot of an app. It outlives the app, so the app's name is stored with it.
+type Backup struct {
+	ID            uint   `gorm:"primaryKey;autoIncrement"`
+	ApplicationID uint   `gorm:"index;not null"`
+	AppName       string // as it was at the time
+	Trigger       string // manual or before-restore
+	StopApp       bool   // stop the app while its files are copied
+	Status        string // queued, running, completed, failed or deleting
+	Error         string
+	Warnings      string // JSON list
+	Contents      string // JSON list of what it holds, in words
+	Size          int64  // bytes of all files
+	Added         int64  // bytes that were stored for it
+	CreatedAt     time.Time
+	FinishedAt    *time.Time
+
+	LocalSnapshot string // restic snapshot on this server, if any
+
+	RemoteSnapshot string // restic snapshot on S3, if any
+	RemoteURL      string // the repository it is in; the settings may name another one by now
+	RemoteStatus   string // "", pending, uploading, completed or failed
+	RemoteError    string
+
+	RestoreStatus string // "", queued, running, completed or failed
+	RestoreError  string
+	RestoredAt    *time.Time
+}
+
+// TableName keeps app backups apart from the "backups" table of native installations, which has
+// other columns and still exists in databases that were upgraded.
+func (Backup) TableName() string { return "app_backups" }
+
 // ensureDBDirectory ensures the database directory exists
 func ensureDBDirectory() error {
 	// Create data directory if it doesn't exist
 	if err := os.MkdirAll(globals.DATA_DIR, 0755); err != nil {
 		return fmt.Errorf("failed to create data directory: %w", err)
+	}
+	// The database holds secrets. Only the panel, which runs as root, needs to read it.
+	// Development data may be on a Windows drive, which has no such modes.
+	if err := os.Chmod(globals.DATA_DIR, 0700); err != nil && !globals.IsDevelopment() {
+		return fmt.Errorf("failed to protect data directory: %w", err)
 	}
 	return nil
 }
@@ -153,6 +190,7 @@ func initDB() error {
 		&WebConfig{},
 		&Config{},
 		&ContainerApp{},
+		&Backup{},
 	)
 	if err != nil {
 		return fmt.Errorf("failed to migrate database: %w", err)

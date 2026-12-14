@@ -1,11 +1,15 @@
 package containerapps
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log"
+	"slices"
 	"strconv"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/docker"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
 	"github.com/riyaz7us/deployberry/internal/shared/webservers"
@@ -49,9 +53,20 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 	var containerApp repository.ContainerApp
 	hasContainerApp := db.Where("application_id = ?", app.ID).First(&containerApp).Error == nil
 
+	var unnamed []string
+	if !keepData {
+		unnamed = unnamedVolumes(app)
+	}
+
 	// 1. Run compose down and host files removal
 	if err := RunDelete(app.Path, keepData); err != nil {
 		return err // keep the record, so that the app can still be managed and deleted again
+	}
+
+	for _, name := range unnamed {
+		if res := shell.ExecuteCommand("docker volume rm -f " + shell.EscapeShellArg(name)); !res.Success {
+			log.Printf("[delete] Volume %s of %s was left: %s", name, app.Title, res.Output)
+		}
 	}
 
 	// 2. Drop the web server config (this reloads Caddy)
@@ -67,9 +82,34 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 		return fmt.Errorf("failed to remove application record from database: %w", err)
 	}
 	containerStates.remove(app.ID)
-	statusChanges.notify()
+	statusChanges.Notify()
 
 	return nil
+}
+
+// unnamedVolumes returns the app's volumes that docker named itself. "compose down -v" removes them
+// only until the first update: containers that are recreated get them by name, like someone else's.
+func unnamedVolumes(app *repository.Application) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
+	defer cancel()
+	containers, err := AppContainers(ctx, app)
+	if err != nil {
+		return nil // docker is not available, then nothing else is removed either
+	}
+	var names []string
+	for _, c := range containers {
+		for _, m := range c.Mounts {
+			if m.Type != "volume" || slices.Contains(names, m.Name) {
+				continue
+			}
+			if v, err := dockerClient.Volume(ctx, m.Name); err == nil {
+				if _, anonymous := v.Labels[docker.LabelAnonymous]; anonymous {
+					names = append(names, m.Name)
+				}
+			}
+		}
+	}
+	return names
 }
 
 // UpdateContainerAppInternal executes update steps for container applications

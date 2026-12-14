@@ -156,7 +156,7 @@ func parseEnvContent(content string, target map[string]string) {
 
 func endInstall(app *repository.Application, status string) {
 	_ = storeStatus(app, status)
-	statusChanges.notify()
+	statusChanges.Notify()
 }
 
 // InstallHandler handles deploying container applications
@@ -284,7 +284,7 @@ func InstallHandler(c *gin.Context) {
 	}
 	vars := composeVars(app, containerApp, userVars)
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
-	statusChanges.notify() // a new app
+	statusChanges.Notify() // a new app
 	if err := db.Create(containerApp).Error; err != nil {
 		endInstall(app, StatusFailed)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save container metadata: %v", err)})

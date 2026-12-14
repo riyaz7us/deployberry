@@ -8,6 +8,7 @@ import (
 
 	"github.com/riyaz7us/deployberry/internal/cli"
 	"github.com/riyaz7us/deployberry/internal/containerapps"
+	"github.com/riyaz7us/deployberry/internal/containerapps/backups"
 	"github.com/riyaz7us/deployberry/internal/server"
 )
 
@@ -19,6 +20,8 @@ func main() {
 
 	r, api := server.New()
 	containerapps.RegisterRoutes(api)
+	backups.RegisterRoutes(r, api)
+	backups.Start()
 	go containerapps.WatchStatus(context.Background())
 	server.Run(r)
 }
