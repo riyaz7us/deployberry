@@ -191,6 +191,17 @@
               </div>
             </div>
 
+            <!-- Persistent data (single-container apps; compose files define their own volumes) -->
+            <div v-if="usesSingleContainer">
+              <label class="label text-xs font-semibold">Data Folders to Keep (Optional)</label>
+              <textarea v-model="volumesText" class="textarea textarea-bordered w-full font-mono text-xs h-20"
+                placeholder="/app/data&#10;/app/uploads"></textarea>
+              <p class="text-[10px] text-base-content/50 mt-1">
+                Folders inside the container whose files must survive updates, one per line.
+                <span v-if="customSource === 'direct'">Folders the image itself declares as data are added automatically.</span>
+              </p>
+            </div>
+
             <!-- Routing & Ingress Configuration -->
             <div class="space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2">
@@ -275,7 +286,7 @@
                 <div v-for="variable in requirements.variables" :key="variable.key">
                   <label class="label text-xs font-semibold">
                     <span>{{ variable.prompt }}</span>
-                    <span v-if="variable.required" class="text-error text-[10px]">*required</span>
+                    <span v-if="variable.required && !variable.generate" class="text-error text-[10px]">*required</span>
                   </label>
 
                   <select v-if="variable.type === 'select'" v-model="installForm.vars[variable.key]"
@@ -284,8 +295,8 @@
                   </select>
 
                   <input v-else :type="variable.secret ? 'password' : 'text'" v-model="installForm.vars[variable.key]"
-                    :required="variable.required" class="input input-bordered w-full"
-                    :placeholder="variable.default || ''" />
+                    :required="variable.required && !variable.generate" class="input input-bordered w-full"
+                    :placeholder="variable.generate ? 'Leave empty to generate' : (variable.default || '')" />
                   <p class="text-[10px] text-base-content/50 mt-1">{{ variable.helper }}</p>
                 </div>
               </div>
@@ -482,6 +493,9 @@ const gitInspectError = ref('');
 const gitInspectResult = ref(null);
 const gitBuildMode = ref('dockerfile'); // dockerfile, compose
 const detectedProfiles = ref([]);
+const volumesText = ref('');
+const usesSingleContainer = computed(() => slug === 'custom' &&
+  (customSource.value === 'git' ? gitBuildMode.value === 'dockerfile' : directMode.value === 'image'));
 
 const requirements = ref({});
 const deploying = ref(false);
@@ -654,7 +668,8 @@ const launchDeployment = async () => {
     }
 
     const payload = {
-      ...installForm.value
+      ...installForm.value,
+      volumes: usesSingleContainer.value ? volumesText.value.split('\n').map(v => v.trim()).filter(Boolean) : []
     };
 
     const response = await useNuxtApp().$axiosApi.post(`/containerapps/registry/${slug}/install`, payload);

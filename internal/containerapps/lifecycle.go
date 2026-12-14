@@ -32,22 +32,13 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 		}
 	}
 
-	vars := map[string]string{
-		"APP_PATH":  app.Path,
-		"APP_NAME":  app.Title,
-		"DOMAIN":    app.Domain,
-		"HOST_PORT": strconv.Itoa(containerApp.HostPort),
+	userVars, err := storedVars(app, &containerApp)
+	if err != nil {
+		return nil, nil, nil, err
 	}
+	applyDefaults(m, userVars)
 
-	var appVars map[string]string
-	if app.Variables != "" {
-		_ = json.Unmarshal([]byte(app.Variables), &appVars)
-		for k, v := range appVars {
-			vars[k] = v
-		}
-	}
-
-	return &containerApp, m, vars, nil
+	return &containerApp, m, composeVars(app, &containerApp, userVars), nil
 }
 
 // DeleteContainerAppInternal cleans up a container application.
@@ -86,6 +77,19 @@ func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, erro
 	if err != nil {
 		return nil, err
 	}
+
+	// The template may have gained generated variables. From here on, the database has all settings:
+	// save them before .env is rewritten.
+	generateSecrets(m, vars, nil)
+	varsJSON, err := json.Marshal(withoutSystemVars(vars))
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the app's variables: %w", err)
+	}
+	app.Variables = string(varsJSON)
+	if err := db.Model(app).Update("variables", app.Variables).Error; err != nil {
+		return nil, fmt.Errorf("failed to save the app's variables: %w", err)
+	}
+	containerApp.SettingsSaved = true
 
 	// Persist a resolved snapshot of the compose template for reference
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)

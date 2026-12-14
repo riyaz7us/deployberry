@@ -211,7 +211,7 @@ Stops the application.
 Restarts the application.
 
 #### `POST /api/applications/:id/update`
-Fetches the latest template, rewrites the compose stack and runs the template's update steps.
+Pulls the Git repository (with the `git` deployment method), fetches the latest template, rewrites the compose stack and runs the template's update steps. Volumes and the app's settings are kept.
 
 #### `POST /api/applications/:id/command`
 Runs a command defined in the app's template inside its container.
@@ -257,9 +257,11 @@ Deploys compose template or docker image, binds host ports, and deploys reverse 
     "path": "/opt/apps",
     "deploymentMethod": "none",
     "image": "docker.io/library/nginx:alpine",
-    "container_port": 80
+    "container_port": 80,
+    "volumes": ["/usr/share/nginx/html"]
   }
   ```
+- `volumes` (optional) lists folders inside a single-container app (image or Dockerfile) whose data is kept in named volumes. Folders that the image declares itself are added automatically. Compose files define their own volumes.
 
 ---
 
@@ -283,12 +285,16 @@ DeployBerry sets these variables, which templates use as `{VARIABLE_NAME}` in th
 | `{DEPLOYMENT_METHOD}` | Source deployment method chosen at install. |
 | `{GIT_REPO}` | Source Git URL (with the `git` deployment method). |
 | `{GIT_BRANCH}` | Git branch to check out (with the `git` deployment method). |
+| `{COMPOSE_PROJECT_NAME}` | Unique Compose project of the app, which prefixes its volumes. Apps installed by older releases have none and use their folder's name. |
 
 ### Brief Instruction for Writing Templates
 
 1. **Use matching file names**: Place the template in `containerapps/` named `<slug>.manifest.yaml`, where `<slug>` matches its `name` field.
 2. **Register the template**: Append an entry with the same `slug` to `containerapps/index.json`.
 3. **Publish one port**: Map the app's web port to `{HOST_PORT}` in the compose template, so Caddy can proxy the domain to it.
+4. **Name the main service `app`**: Commands run in it unless they set a `service`.
+5. **Keep data in named volumes**: The app's folder holds only the compose file, `.env` and source code.
+6. **Generate secrets**: Set `generate: true` on passwords instead of giving them a default, so that every installation gets its own.
 
 ---
 
