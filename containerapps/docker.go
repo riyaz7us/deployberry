@@ -3,42 +3,22 @@ package containerapps
 import (
 	"fmt"
 	"os/exec"
-	"sync"
 
 	"shared/shell"
 )
 
-var (
-	detectedComposeCmd string
-	composeCmdOnce     sync.Once
-)
-
-// GetComposeCmd returns the available compose command ("docker compose" or "docker-compose")
+// GetComposeCmd returns the compose command. Only the Compose v2 plugin is supported:
+// the standalone docker-compose v1 reached end of life in 2023.
 func GetComposeCmd() string {
-	composeCmdOnce.Do(func() {
-		res := shell.ExecuteCommand("docker compose version")
-		if res.Success {
-			detectedComposeCmd = "docker compose"
-			return
-		}
-		res = shell.ExecuteCommand("docker-compose version")
-		if res.Success {
-			detectedComposeCmd = "docker-compose"
-			return
-		}
-		detectedComposeCmd = "docker compose"
-	})
-	return detectedComposeCmd
+	return "docker compose"
 }
 
-// IsDockerInstalled checks if both docker engine and compose are available in PATH
+// IsDockerInstalled checks that the docker engine and its compose plugin are available
 func IsDockerInstalled() bool {
 	if _, err := exec.LookPath("docker"); err != nil {
 		return false
 	}
-	composeCmd := GetComposeCmd()
-	res := shell.ExecuteCommand(fmt.Sprintf("%s version", composeCmd))
-	return res.Success
+	return exec.Command("docker", "compose", "version").Run() == nil
 }
 
 // InstallDocker installs Docker CE and Docker Compose plugin using the detected system package manager
@@ -63,10 +43,6 @@ func InstallDocker() error {
 
 	// Enable and start Docker service
 	shell.ExecuteCommand("systemctl enable --now docker")
-
-	// Reset cached compose command lookup after fresh installation
-	composeCmdOnce = sync.Once{}
-	detectedComposeCmd = ""
 
 	return nil
 }

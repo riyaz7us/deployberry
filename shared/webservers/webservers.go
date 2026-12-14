@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
 	"shared/globals"
 	"shared/repository"
@@ -21,8 +23,31 @@ type WebConfig struct {
 	EnableCache     bool   `json:"enable_cache"`
 }
 
+var domainRegex = regexp.MustCompile(`(?i)^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$`)
+
+// ValidDomain reports whether a domain is safe to use as a file name and a Caddy site address.
+func ValidDomain(domain string) bool {
+	return domainRegex.MatchString(domain)
+}
+
+// validate rejects values that could escape the config directory or inject Caddyfile directives.
+func (cfg WebConfig) validate() error {
+	if !ValidDomain(cfg.Domain) {
+		return fmt.Errorf("invalid domain %q", cfg.Domain)
+	}
+	for _, v := range []string{cfg.RootPath, cfg.ReverseProxyURL} {
+		if strings.ContainsAny(v, "{}\n\r\t #") {
+			return fmt.Errorf("invalid value %q: spaces, braces and # are not allowed", v)
+		}
+	}
+	return nil
+}
+
 // CreateWebConfigs saves the site and deploys it to Caddy when Caddy is installed.
 func CreateWebConfigs(cfg WebConfig) error {
+	if err := cfg.validate(); err != nil {
+		return err
+	}
 	if err := SaveWebConfig(cfg); err != nil {
 		return err
 	}
@@ -34,6 +59,9 @@ func CreateWebConfigs(cfg WebConfig) error {
 
 // DeleteWebConfigInternal removes a domain's stored and deployed configuration and reloads Caddy.
 func DeleteWebConfigInternal(domain string) {
+	if !ValidDomain(domain) {
+		return
+	}
 	repository.GetDB().Where("domain = ?", domain).Delete(&repository.WebConfig{})
 	os.Remove(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, domain))
 	os.Remove(fmt.Sprintf("%s/%s", CADDY_CONF_DIR, domain))
@@ -158,12 +186,12 @@ func WebConfigCreate(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	if cfg.Domain == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Domain is required"})
-		return
-	}
 	if cfg.RootPath == "" {
 		cfg.RootPath = "/var/www/html"
+	}
+	if err := cfg.validate(); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		return
 	}
 	if err := CreateWebConfigs(cfg); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
