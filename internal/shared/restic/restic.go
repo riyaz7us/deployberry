@@ -287,9 +287,9 @@ func (r Repo) dump(ctx context.Context, w io.Writer, args ...string) error {
 	return resticError(cmd.Run(), stderr.String())
 }
 
-// Forget deletes a snapshot and the data that no other snapshot uses. A snapshot that is already gone
-// is not an error.
-func (r Repo) Forget(ctx context.Context, snapshotID string) error {
+// Forget deletes snapshots and the data that no other snapshot uses. One that is already gone is not
+// an error.
+func (r Repo) Forget(ctx context.Context, snapshotIDs ...string) error {
 	// After a crash, restic's lock stays and blocks deleting. This removes only locks of dead processes.
 	cmd, err := r.command(ctx, "unlock")
 	if err != nil {
@@ -298,14 +298,18 @@ func (r Repo) Forget(ctx context.Context, snapshotID string) error {
 	if err := run(cmd, nil, nil); err != nil {
 		return err
 	}
-	if cmd, err = r.command(ctx, "forget", "--prune", snapshotID); err != nil {
+	for _, id := range snapshotIDs {
+		if cmd, err = r.command(ctx, "forget", id); err != nil {
+			return err
+		}
+		if err := run(cmd, nil, nil); err != nil && !strings.Contains(err.Error(), "no matching ID found") {
+			return err
+		}
+	}
+	if cmd, err = r.command(ctx, "prune"); err != nil {
 		return err
 	}
-	err = run(cmd, nil, nil)
-	if err != nil && strings.Contains(err.Error(), "no matching ID found") {
-		return nil
-	}
-	return err
+	return run(cmd, nil, nil)
 }
 
 // escapePattern makes an exclude pattern match a path literally.

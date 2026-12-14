@@ -28,6 +28,7 @@ const (
 
 const (
 	triggerManual        = "manual"
+	triggerScheduled     = "scheduled"
 	triggerBeforeRestore = "before-restore"
 
 	jobTimeout = 24 * time.Hour
@@ -50,7 +51,7 @@ func runJob(job func(ctx context.Context)) {
 }
 
 // Start prepares backups. After a panel that was stopped during a job, it also puts back what that
-// job had changed. Call it once, before serving requests.
+// job had changed. From then on, it makes scheduled backups. Call it once, before serving requests.
 func Start() {
 	if err := os.MkdirAll(globals.BACKUPS_DIR, 0700); err != nil {
 		log.Printf("[backup] %v", err)
@@ -77,6 +78,7 @@ func Start() {
 		}
 	}
 	recoverInterrupted()
+	go runSchedules()
 }
 
 // view is a backup as the API returns it.

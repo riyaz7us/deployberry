@@ -297,6 +297,26 @@ An app can do one thing at a time: while it is backed up, restored or updated, o
 #### `POST /api/applications/:id/backups`
 Starts a backup and returns its `id` (`202 Accepted`). With `{"stop_app": true}`, all services except exported databases are stopped during the backup.
 
+#### `GET /api/applications/:id/backup-schedule`, `PUT /api/applications/:id/backup-schedule`
+When the app is backed up, and how many of these backups are kept on the server (`keep_local`) and on S3 (`keep_remote`).
+```json
+{
+  "enabled": true,
+  "cron": "0 3 * * *",
+  "stop_app": false,
+  "keep_local": { "last": 7, "daily": 0, "weekly": 0, "monthly": 0 },
+  "keep_remote": { "last": 7, "daily": 30, "weekly": 0, "monthly": 6 }
+}
+```
+- `cron` has five fields in the server's time zone. Backups must be at least 15 minutes apart.
+- A backup that was missed while the server was off is made once, after it starts.
+- `last` keeps the newest backups; `daily`, `weekly` and `monthly` keep the newest one of as many days, weeks and months. A backup is deleted when no rule keeps it.
+- Old backups are deleted only after a successful scheduled backup. One that S3 should keep stays on the server until it was copied. Backups made by hand or before a restore are never deleted automatically.
+- Copies to S3 that failed are tried again every hour.
+
+#### `GET /api/backups/schedules`
+Lists all container apps with their active schedule, or `null`.
+
 #### `GET /api/backups`
 Lists backups, with `?app_id=` those of one application. `status`, `remote_status` (copy to S3) and `restore_status` are `queued`, `running`, `completed` or `failed`. Backups stay when their application is deleted.
 

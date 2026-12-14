@@ -78,6 +78,7 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 	if hasContainerApp {
 		db.Delete(&containerApp)
 	}
+	db.Where("application_id = ?", app.ID).Delete(&repository.BackupSchedule{})
 	if err := db.Delete(app).Error; err != nil {
 		return fmt.Errorf("failed to remove application record from database: %w", err)
 	}
