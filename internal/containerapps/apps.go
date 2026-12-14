@@ -30,21 +30,21 @@ type ApplicationConfig struct {
 
 const nativeAppError = "This is a native application. Native apps are managed by the legacy/native release of DeployBerry."
 
-// isContainerApp reports whether an application runs in Docker.
-// Records left from a native installation are only listed, never acted on.
+// isContainerApp reports whether an application runs in Docker. Other apps are handled by
+// OtherApps; without it, records left from a native installation are only listed.
 func isContainerApp(app *repository.Application) bool {
 	return app.Language == "docker"
 }
 
 // loadApp finds the application named by the :id parameter, or writes an error response.
-// With containerOnly, native records are refused.
-func loadApp(c *gin.Context, containerOnly bool) (*repository.Application, bool) {
+// With managedOnly, apps that neither Docker nor OtherApps manage are refused.
+func loadApp(c *gin.Context, managedOnly bool) (*repository.Application, bool) {
 	var app repository.Application
 	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
 		return nil, false
 	}
-	if containerOnly && !isContainerApp(&app) {
+	if managedOnly && !isContainerApp(&app) && OtherApps == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": nativeAppError})
 		return nil, false
 	}
@@ -123,11 +123,20 @@ func GetApplication(c *gin.Context) {
 
 	description := "Containerized application managed by Docker Compose"
 	webserver := "proxy"
+	processManager := "docker-compose"
 	commands := make(map[string]interface{})
 
 	if !isContainerApp(app) {
-		description = nativeAppError
-		webserver = "unknown"
+		if OtherApps != nil {
+			info := OtherApps.Describe(app)
+			description, webserver, processManager = info.Description, info.Webserver, info.ProcessManager
+			if info.Commands != nil {
+				commands = info.Commands
+			}
+		} else {
+			description = nativeAppError
+			webserver, processManager = "unknown", "unknown"
+		}
 	} else if app.Provider != "custom" {
 		if m, err := FetchManifest(app.Provider); err == nil {
 			description = m.Description
@@ -157,7 +166,7 @@ func GetApplication(c *gin.Context) {
 			"status":          app.Status,
 			"runtime":         app.Language,
 			"webserver":       webserver,
-			"process_manager": "docker-compose",
+			"process_manager": processManager,
 			"deploy_method":   app.DeployMethod,
 			"variables":       app.Variables,
 			"created_at":      app.CreatedAt,
@@ -251,7 +260,13 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 			return
 		}
 
-		output, err := RunContainerLifecycleCommand(app, commandName)
+		var output string
+		var err error
+		if isContainerApp(app) {
+			output, err = RunContainerLifecycleCommand(app, commandName)
+		} else {
+			output, err = OtherApps.Run(app, commandName, nil)
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error":   fmt.Sprintf("Failed to execute lifecycle command '%s'", commandName),
@@ -282,6 +297,16 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
+	keepData := c.Query("keep_data") == "true"
+	if !isContainerApp(app) && OtherApps != nil {
+		message, err := OtherApps.Delete(app, keepData)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete application", "details": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": message})
+		return
+	}
 	if !isContainerApp(app) {
 		// Only the record: removing a native app's runtime, database and files needs the legacy release.
 		if err := repository.GetDB().Delete(app).Error; err != nil {
@@ -295,7 +320,7 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
-	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
+	if err := DeleteContainerAppInternal(app, keepData); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to delete container app",
 			"details": err.Error(),
@@ -315,23 +340,30 @@ func UpdateApplicationManifest(c *gin.Context) {
 		return
 	}
 
-	steps, err := UpdateContainerAppInternal(app)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to update container app",
-			"details": err.Error(),
-		})
-		return
+	response := gin.H{"success": true, "message": "Application updated successfully"}
+	if isContainerApp(app) {
+		steps, err := UpdateContainerAppInternal(app)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":   "Failed to update container app",
+				"details": err.Error(),
+			})
+			return
+		}
+		response["steps"] = steps
+	} else {
+		output, err := OtherApps.Update(app)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update application", "details": err.Error()})
+			return
+		}
+		response["output"] = output
 	}
 	_ = ConfigureAppWebserver(app)
 	app.UpdatedAt = time.Now()
 	repository.GetDB().Save(app)
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "Application updated successfully",
-		"steps":   steps,
-	})
+	c.JSON(http.StatusOK, response)
 }
 
 // RunApplicationCommand executes a manifest command inside the application's container
@@ -349,7 +381,13 @@ func RunApplicationCommand(c *gin.Context) {
 		return
 	}
 
-	output, err := RunContainerAppCommandInternal(app, req.Command, req.Args)
+	var output string
+	var err error
+	if isContainerApp(app) {
+		output, err = RunContainerAppCommandInternal(app, req.Command, req.Args)
+	} else {
+		output, err = OtherApps.Run(app, req.Command, req.Args)
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to execute command",
@@ -372,7 +410,13 @@ func GetApplicationLogs(c *gin.Context) {
 		return
 	}
 
-	output, err := GetContainerAppLogsInternal(app, c.Query("lines"))
+	var output string
+	var err error
+	if isContainerApp(app) {
+		output, err = GetContainerAppLogsInternal(app, c.Query("lines"))
+	} else {
+		output, err = OtherApps.Logs(app, c.Query("lines"))
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to fetch logs",
@@ -390,12 +434,21 @@ func GetApplicationLogs(c *gin.Context) {
 // ListEditableFiles lists files of an application that can be edited in the UI.
 // Container apps have none: their compose file and .env are rewritten on every update.
 func ListEditableFiles(c *gin.Context) {
-	if _, ok := loadApp(c, false); !ok {
+	app, ok := loadApp(c, false)
+	if !ok {
 		return
+	}
+	files := []string{}
+	if !isContainerApp(app) && OtherApps != nil {
+		var err error
+		if files, err = OtherApps.EditableFiles(app); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list editable files", "details": err.Error()})
+			return
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"files":   []string{},
+		"files":   files,
 	})
 }
 
@@ -403,6 +456,16 @@ func ListEditableFiles(c *gin.Context) {
 func ConfigureAppWebserver(app *repository.Application) error {
 	if app.Domain == "" {
 		return nil // Direct IP / domainless service, no web server config required
+	}
+	if !isContainerApp(app) {
+		if OtherApps == nil {
+			return fmt.Errorf("%s", nativeAppError)
+		}
+		cfg, err := OtherApps.WebConfig(app)
+		if err != nil {
+			return err
+		}
+		return webservers.CreateWebConfigs(cfg)
 	}
 
 	var containerApp repository.ContainerApp

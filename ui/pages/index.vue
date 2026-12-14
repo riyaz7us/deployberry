@@ -111,22 +111,18 @@
 
 <script setup>
 useHead({ title: 'Dashboard' })
-const links = [
-  {
-    subheader: "Web Server Management",
-    children: [
-      { name: "Caddy Manager", url: "/caddymanager", icon: "mdi:web-plus" },
-      { name: "Firewall", url: "/firewall", icon: "mdi:wall-fire" },
-    ],
-  },
-  {
-    subheader: "Apps and Files",
-    children: [
-      { name: "Applications", url: "/applications", icon: "mdi:package-variant" },
-      { name: "File Manager", url: "/filemanager", icon: "fluent:folder-open-vertical-24-filled" },
-    ],
-  },
-];
+// Cards from app.config.ts (layers can add their own), grouped under their headings
+const links = [...useAppConfig().dashboard]
+  .sort((a, b) => a.order - b.order)
+  .reduce((groups, card) => {
+    let group = groups.find((g) => g.subheader === card.group);
+    if (!group) {
+      group = { subheader: card.group, children: [] };
+      groups.push(group);
+    }
+    group.children.push(card);
+    return groups;
+  }, []);
 
 // The first entries of the container registry, so the dashboard never links to an app that does not exist
 const favourites = ref([]);
