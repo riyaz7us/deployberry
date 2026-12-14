@@ -238,7 +238,7 @@
                     :placeholder="ingressMode === 'direct' ? 'e.g. 5432, 6379, 27017' : ((customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose') ? 'e.g. 8080' : 'e.g. 80')" />
                   <p class="text-[10px] text-base-content/50 mt-1">
                     <span v-if="ingressMode === 'direct'">
-                      Direct host port to connect via Server IP (no Caddy/Nginx web proxy)
+                      Direct host port to connect via Server IP (no Caddy web proxy)
                     </span>
                     <span v-else-if="(customSource === 'git' && gitBuildMode === 'compose') || (customSource === 'direct' && directMode === 'compose')">
                       Host port mapped in Compose that Caddy routes traffic to

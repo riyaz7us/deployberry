@@ -74,20 +74,8 @@
 <script setup>
 const route = useRoute();
 const home = ref(false);
-const navLinks = [
-  { name: "Dashboard", url: "/", icon: "mdi:view-dashboard" },
-  { name: "File Manager", url: "/filemanager", icon: "fluent:folder-open-vertical-24-filled" },
-  { name: "AppRunner", url: "/registry", icon: "mdi:package-variant" },
-  { name: "Containers", url: "/containerapps", icon: "mdi:docker" },
-  { name: "Applications", url: "/applications", icon: "mdi:package-variant" },
-  { name: "Nginx Manager", url: "/nginxmanager", icon: "skill-icons:nginx" },
-  { name: "Caddy Manager", url: "/caddymanager", icon: "mdi:web-plus" },
-  { name: "SQL Manager", url: "/sqlmanager", icon: "skill-icons:mysql-dark" },
-  { name: "Process Manager", url: "/oxmgr", icon: "fluent:server-play-20-filled" },
-  { name: "Languages", url: "/languages", icon: "mdi:code-block-braces" },
-  { name: "Databases", url: "/databases", icon: "mdi:database" },
-  { name: "Firewall", url: "/firewall", icon: "mdi:wall-fire" },
-];
+// Defined in app.config.ts, where layers can add entries
+const navLinks = [...useAppConfig().nav].sort((a, b) => a.order - b.order);
 const navdrawer = ref(false);
 const nextColor = ref(0);
 watch(

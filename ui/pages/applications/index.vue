@@ -110,10 +110,6 @@
 							<span class="text-base-content/60">Runtime:</span>
 							<p class="text-base-content/80">{{ app.runtime }}</p>
 						</div>
-						<div class="space-y-1">
-							<span class="text-base-content/60">Database:</span>
-							<p class="text-base-content/80">{{ app.database }}</p>
-						</div>
 					</div>
 					
 					<!-- Path -->

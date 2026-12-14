@@ -194,7 +194,7 @@
         <div class="h-[60vh]">
           <CodeEditor
             v-if="editingConfig"
-            :file-path="`/etc/caddy/sites-available/${editingConfig.domain}`"
+            :file-path="`/etc/caddy/sites/${editingConfig.domain}`"
             :is-open="showEditor"
             @close="closeEditor"
             @save="loadConfigs"
@@ -355,7 +355,6 @@ const createConfig = () => {
   const configData = {
     domain: newConfigDomain.value,
     root_path: '/var/www/html',
-    php_version: '',
     enable_gzip: true,
     enable_cache: false
   }

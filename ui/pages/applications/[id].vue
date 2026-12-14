@@ -79,7 +79,7 @@
 						@click="republishWebConfig()"
 						:disabled="webConfigLoading"
 						class="px-4 py-2 btn btn-outline btn-secondary rounded flex items-center gap-2 disabled:opacity-50"
-						title="Republish and reload web server configuration (Caddy/Nginx)"
+						title="Republish and reload web server configuration (Caddy)"
 				>
 					<Icon 
 							:name="webConfigLoading ? 'mdi:loading' : 'mdi:web-sync'" 
@@ -132,10 +132,6 @@
 						<div class="flex justify-between">
 							<span class="text-base-content/60">Runtime:</span>
 							<span class="text-base-content/80">{{ application.runtime }}</span>
-						</div>
-						<div class="flex justify-between">
-							<span class="text-base-content/60">Database:</span>
-							<span class="text-base-content/80">{{ application.database }}</span>
 						</div>
 						<div class="flex justify-between">
 							<span class="text-base-content/60">Web Server:</span>
