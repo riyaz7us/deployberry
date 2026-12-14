@@ -1,10 +1,10 @@
-package handlers
+package server
 
 import (
 	"errors"
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"net/http"
 	"os"
-	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,11 +16,6 @@ import (
 type LoginData struct {
 	Username string `json:"username" binding:"required"`
 	Password string `json:"password" binding:"required"`
-}
-
-type Claims struct {
-	Username string `json:"username"`
-	jwt.RegisteredClaims
 }
 
 func Login(c *gin.Context) {

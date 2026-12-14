@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepares a Linux or WSL machine for running DeployBerry from source with `make run`.
-# It does the system part of `deployberry install` (see runInstall in shared/shell/cli.go), but
+# It does the system part of `deployberry install` (see runInstall in internal/cli/cli.go), but
 # installs no binary and no panel service. It can be run again at any time.
 set -euo pipefail
 

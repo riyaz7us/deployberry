@@ -1,4 +1,4 @@
-package applications
+package containerapps
 
 import (
 	"encoding/json"
@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/riyaz7us/deployberry/internal/containerapps"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/webservers"
 
@@ -130,7 +129,7 @@ func GetApplication(c *gin.Context) {
 		description = nativeAppError
 		webserver = "unknown"
 	} else if app.Provider != "custom" {
-		if m, err := containerapps.FetchManifest(app.Provider); err == nil {
+		if m, err := FetchManifest(app.Provider); err == nil {
 			description = m.Description
 			webserver = m.Webserver.Mode
 			for key, cmd := range m.Commands {
@@ -252,7 +251,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 			return
 		}
 
-		output, err := containerapps.RunContainerLifecycleCommand(app, commandName)
+		output, err := RunContainerLifecycleCommand(app, commandName)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error":   fmt.Sprintf("Failed to execute lifecycle command '%s'", commandName),
@@ -296,7 +295,7 @@ func DeleteApplication(c *gin.Context) {
 		return
 	}
 
-	if err := containerapps.DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
+	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to delete container app",
 			"details": err.Error(),
@@ -316,7 +315,7 @@ func UpdateApplicationManifest(c *gin.Context) {
 		return
 	}
 
-	steps, err := containerapps.UpdateContainerAppInternal(app)
+	steps, err := UpdateContainerAppInternal(app)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to update container app",
@@ -350,7 +349,7 @@ func RunApplicationCommand(c *gin.Context) {
 		return
 	}
 
-	output, err := containerapps.RunContainerAppCommandInternal(app, req.Command, req.Args)
+	output, err := RunContainerAppCommandInternal(app, req.Command, req.Args)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to execute command",
@@ -373,7 +372,7 @@ func GetApplicationLogs(c *gin.Context) {
 		return
 	}
 
-	output, err := containerapps.GetContainerAppLogsInternal(app, c.Query("lines"))
+	output, err := GetContainerAppLogsInternal(app, c.Query("lines"))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to fetch logs",

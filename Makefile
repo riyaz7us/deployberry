@@ -1,19 +1,27 @@
-.PHONY: build ui backend containerapps dev-setup dev-check run run-containerapps run-ui clean
+.PHONY: build ui backend agent test dev-setup dev-check run run-agent run-ui clean
+
+GO_BUILD = CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false
 
 # The panel manages system services, so it has to run as root. For other users, `go run` compiles
 # as that user and starts only the result with sudo.
 GO_RUN = ENV=dev go run $(shell [ "$$(id -u)" = 0 ] || echo "-exec 'sudo --preserve-env=ENV,PORT,JWT_SECRET'")
 
-build: ui backend containerapps
+build: ui backend agent
 
 ui:
 	cd ui && pnpm build && pnpm generate
 
+# The full panel: container apps, panel features and the web UI (build the UI first)
 backend:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o bin/deployberry-linux-amd64 ./cmd/deployberry
+	$(GO_BUILD) -o bin/deployberry-linux-amd64 ./cmd/deployberry
 
-containerapps:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o bin/containerapps-linux-amd64 ./cmd/deployberry
+# The API for orchestrators: container apps only, no UI
+agent:
+	$(GO_BUILD) -o bin/deployberry-agent-linux-amd64 ./cmd/deployberry-agent
+
+test:
+	GOOS=linux go vet ./...
+	go test ./internal/...
 
 # Prepares this machine for development (once): app user, environment file, app templates
 dev-setup:
@@ -25,8 +33,8 @@ dev-check:
 run: dev-check
 	$(GO_RUN) ./cmd/deployberry
 
-run-containerapps: dev-check
-	$(GO_RUN) -tags containerapps_only ./cmd/deployberry
+run-agent: dev-check
+	$(GO_RUN) ./cmd/deployberry-agent
 
 run-ui:
 	cd ui && pnpm dev

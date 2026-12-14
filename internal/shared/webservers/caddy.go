@@ -3,15 +3,12 @@ package webservers
 import (
 	"bytes"
 	"fmt"
-	"net/http"
+	"github.com/riyaz7us/deployberry/internal/shared/shell"
 	"os"
 	"os/exec"
 	"regexp"
-	"github.com/riyaz7us/deployberry/internal/shared/shell"
 	"strings"
 	"text/template"
-
-	"github.com/gin-gonic/gin"
 )
 
 const CADDY_CONF_DIR = "/etc/caddy/sites"
@@ -121,51 +118,31 @@ func IsCaddyAvailable() bool {
 	return err == nil
 }
 
-// --- Gin Handlers ---
+// CaddyStatus describes the installed Caddy service.
+type CaddyStatus struct {
+	Installed bool   `json:"installed"`
+	Active    bool   `json:"active"`
+	Version   string `json:"version,omitempty"`
+	Output    string `json:"output,omitempty"` // systemctl status output
+}
 
-// GetCaddyStatus gets the status of caddy service
-func GetCaddyStatus(c *gin.Context) {
-	// Check if caddy is installed
-	if _, err := exec.LookPath("caddy"); err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"installed": false,
-			"active":    false,
-			"message":   "Caddy is not installed",
-		})
-		return
+var versionRegex = regexp.MustCompile(`v?([0-9]+\.[0-9]+\.[0-9]+)`)
+
+// GetCaddyStatus reports whether Caddy is installed and running, and its version.
+func GetCaddyStatus() CaddyStatus {
+	if !IsCaddyAvailable() {
+		return CaddyStatus{}
 	}
 
-	// Get caddy version
-	versionCmd := exec.Command("caddy", "version")
-	versionOutput, err := versionCmd.Output()
-	var versionInfo string
-	if err == nil {
-		versionInfo = strings.TrimSpace(string(versionOutput))
+	status := CaddyStatus{Installed: true, Active: shell.IsServiceActive("caddy")}
+	if out, err := exec.Command("caddy", "version").Output(); err == nil {
+		version := strings.TrimSpace(string(out))
+		if m := versionRegex.FindStringSubmatch(version); len(m) >= 2 {
+			version = m[1]
+		}
+		status.Version = version
 	}
-	// Extract clean version number
-	re := regexp.MustCompile(`v?([0-9]+\.[0-9]+\.[0-9]+)`)
-	versionMatch := re.FindStringSubmatch(versionInfo)
-	cleanVersion := ""
-	if len(versionMatch) >= 2 {
-		cleanVersion = versionMatch[1]
-	} else {
-		cleanVersion = versionInfo
-	}
-
-	// Use shared IsServiceActive check
-	active := shell.IsServiceActive("caddy")
-
-	// Execute native systemctl status command for detailed output
-	out, err := exec.Command("systemctl", "status", "caddy").CombinedOutput()
-	outputStr := string(out)
-
-	response := gin.H{
-		"installed": true,
-		"active":    active,
-		"version":   cleanVersion,
-		"success":   err == nil || active,
-		"output":    outputStr,
-	}
-
-	c.JSON(http.StatusOK, response)
+	out, _ := exec.Command("systemctl", "status", "caddy").CombinedOutput()
+	status.Output = string(out)
+	return status
 }

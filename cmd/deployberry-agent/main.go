@@ -1,0 +1,22 @@
+// Command deployberry-agent is the API for orchestrators: container apps only, without the
+// panel features or the web UI. It needs a login like the panel (see deployberry register-agent).
+package main
+
+import (
+	"os"
+
+	"github.com/riyaz7us/deployberry/internal/cli"
+	"github.com/riyaz7us/deployberry/internal/containerapps"
+	"github.com/riyaz7us/deployberry/internal/server"
+)
+
+func main() {
+	if len(os.Args) > 1 {
+		cli.Run(os.Args[1])
+		return
+	}
+
+	r, api := server.New()
+	containerapps.RegisterRoutes(api)
+	server.Run(r)
+}

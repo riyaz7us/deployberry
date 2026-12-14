@@ -1,9 +1,9 @@
-package middleware
+package server
 
 import (
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"net/http"
 	"os"
-	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"strings"
 
 	"github.com/gin-gonic/gin"

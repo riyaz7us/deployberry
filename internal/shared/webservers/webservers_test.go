@@ -7,7 +7,7 @@ import (
 
 func TestValidateRejectsUnsafeValues(t *testing.T) {
 	valid := WebConfig{Domain: "app.example.com", RootPath: "/opt/apps/app", ReverseProxyURL: "http://127.0.0.1:9000"}
-	if err := valid.validate(); err != nil {
+	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid config rejected: %v", err)
 	}
 
@@ -21,7 +21,7 @@ func TestValidateRejectsUnsafeValues(t *testing.T) {
 		"brace in root path":       {Domain: "a.com", RootPath: "/x{"},
 	}
 	for name, cfg := range cases {
-		if err := cfg.validate(); err == nil {
+		if err := cfg.Validate(); err == nil {
 			t.Errorf("%s: accepted %+v", name, cfg)
 		}
 	}

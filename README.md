@@ -88,7 +88,7 @@ If you want to manually build DeployBerry from source, configure modular build t
 - [x] Docker Compose app templates and custom container deployments.
 - [x] Caddy reverse proxy with automatic HTTPS.
 - [x] Web-based file manager and firewall.
-- [x] Standalone compilation mode (`-tags containerapps_only`).
+- [x] Separate orchestrator agent binary (`cmd/deployberry-agent`).
 
 ### **Phase 2: Docker Enhancements (IN PROGRESS)**
 - [ ] Docker Engine API client for container status, stats, events and live logs.

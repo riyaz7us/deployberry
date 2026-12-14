@@ -1,8 +1,8 @@
 package webservers
 
 import (
+	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"regexp"
 	"strings"
@@ -10,8 +10,6 @@ import (
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
-
-	"github.com/gin-gonic/gin"
 )
 
 // WebConfig holds the parameters for a domain's Caddy site.
@@ -30,8 +28,8 @@ func ValidDomain(domain string) bool {
 	return domainRegex.MatchString(domain)
 }
 
-// validate rejects values that could escape the config directory or inject Caddyfile directives.
-func (cfg WebConfig) validate() error {
+// Validate rejects values that could escape the config directory or inject Caddyfile directives.
+func (cfg WebConfig) Validate() error {
 	if !ValidDomain(cfg.Domain) {
 		return fmt.Errorf("invalid domain %q", cfg.Domain)
 	}
@@ -45,7 +43,7 @@ func (cfg WebConfig) validate() error {
 
 // CreateWebConfigs saves the site and deploys it to Caddy when Caddy is installed.
 func CreateWebConfigs(cfg WebConfig) error {
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return err
 	}
 	if err := SaveWebConfig(cfg); err != nil {
@@ -110,92 +108,17 @@ func fromRecord(r repository.WebConfig) WebConfig {
 	}
 }
 
-// --- Gin Handlers ---
+// ErrNotFound is returned for a domain that has no stored configuration.
+var ErrNotFound = errors.New("configuration not found")
 
-func InstallCaddyHandler(c *gin.Context) {
-	steps, err := InstallCaddy()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Caddy installed", "steps": steps})
-}
-
-func CaddyActionHandler(action string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		steps, err := CaddyAction(action)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Caddy %s successful", action), "steps": steps})
-	}
-}
-
-func WebConfigList(c *gin.Context) {
-	var webConfigs []repository.WebConfig
-	if err := repository.GetDB().Find(&webConfigs).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	configList := make([]gin.H, 0, len(webConfigs))
-	for _, config := range webConfigs {
-		configList = append(configList, gin.H{
-			"domain":            config.Domain,
-			"root_path":         config.RootPath,
-			"reverse_proxy_url": config.ReverseProxyURL,
-			"enable_gzip":       config.EnableGzip,
-			"enable_cache":      config.EnableCache,
-			"webserver":         config.WebServer,
-			"ssl":               config.SSL,
-			"created_at":        config.CreatedAt,
-			"updated_at":        config.UpdatedAt,
-		})
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "configs": configList})
-}
-
-// WebConfigDeploy writes a stored configuration to Caddy again.
-// The recreate route does the same: Caddy's file is always rewritten whole.
-func WebConfigDeploy(c *gin.Context) {
+// Redeploy writes a stored configuration to Caddy again and reloads it.
+func Redeploy(domain string) error {
 	var record repository.WebConfig
-	if err := repository.GetDB().Where("domain = ?", c.Param("domain")).First(&record).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Configuration not found"})
-		return
+	if err := repository.GetDB().Where("domain = ?", domain).First(&record).Error; err != nil {
+		return ErrNotFound
 	}
 	if !IsCaddyAvailable() {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deployment failed", "details": "caddy: not installed"})
-		return
+		return errors.New("caddy is not installed")
 	}
-	if err := DeployCaddyConfig(fromRecord(record)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deployment failed", "details": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deployed successfully"})
-}
-
-func WebConfigDelete(c *gin.Context) {
-	DeleteWebConfigInternal(c.Param("domain"))
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deleted"})
-}
-
-func WebConfigCreate(c *gin.Context) {
-	var cfg WebConfig
-	if err := c.ShouldBindJSON(&cfg); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
-		return
-	}
-	if cfg.RootPath == "" {
-		cfg.RootPath = "/var/www/html"
-	}
-	if err := cfg.validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
-		return
-	}
-	if err := CreateWebConfigs(cfg); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration created successfully"})
+	return DeployCaddyConfig(fromRecord(record))
 }

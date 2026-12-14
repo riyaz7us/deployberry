@@ -6,42 +6,53 @@ This document outlines the architecture, layout, and API endpoints implemented i
 
 ## 🏗️ Architecture Layout
 
-The codebase is organized as a Go workspace (`go.work`) with decoupled modules:
+The repository is one Go module, `github.com/riyaz7us/deployberry`:
 
-1.  **`shared`**: Core shared utilities (panel database, shell commands, file utilities, firewall, and the Caddy installer and site configs).
-2.  **`containerapps`**: Docker Compose orchestration module. Completely decoupled from the panel frontend logic.
-3.  **`deployberry`**: The primary compilation module. Includes the modular route registration engine (`mod_core.go` and `mod_containerapps.go`) supporting conditional compiling.
-4.  **`ui`**: Responsive frontend built in Nuxt.js.
+```
+cmd/
+  deployberry/          the full panel: container apps, panel features, web UI
+  deployberry-agent/    the API for orchestrators: container apps only
+internal/
+  server/               startup, HTTP engine, login and the authenticated /api group
+  cli/                  CLI commands (install, register, register-agent, ...)
+  containerapps/        Docker Compose apps: registry, install, lifecycle, /applications API
+  core/                 panel-only features: file manager, firewall, Caddy (proxy), stats
+  shared/               config, panel database, shell, files, firewall, Caddy install and sites
+ui/                     Nuxt app; ui.go embeds and serves its generated dist/
+```
+
+Dependencies point one way: `cmd` → `server`, `core`, `containerapps` → `shared`. `shared` has no HTTP handlers, and `containerapps` does not depend on `core`, so the agent builds without the panel. `internal/layering_test.go` fails when an import breaks these rules. Each `main.go` lists exactly what its binary serves; there are no build tags.
 
 ---
 
 ## 🛠️ Compilation & Manual Builds
 
-DeployBerry supports conditional compilation via Go workspace build tags:
-
-### 1. Build Complete Unified Panel
-Compiles the core engine, dashboard modules (applications, file manager, firewall, Caddy), UI assets, and containerapps registry:
+### 1. Build the Full Panel
+Build the UI first: the binary embeds `ui/dist`.
 ```bash
-# Option 1: Run via Makefile
-make backend
+make ui backend
 
-# Option 2: Build directly
-cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/deployberry-linux-amd64 .
+# or directly
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o bin/deployberry-linux-amd64 ./cmd/deployberry
 ```
 
-### 2. Build Standalone ContainerApps Daemon
-Compiles only the containerapps routes and basic daemon, pruning the dashboard modules (applications, file manager, firewall, Caddy and the web UI):
+### 2. Build the Orchestrator Agent
+Container apps only, without the file manager, firewall, Caddy pages or web UI:
 ```bash
-# Option 1: Run via Makefile
-make containerapps
+make agent
 
-# Option 2: Build directly
-cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/containerapps-linux-amd64 .
+# or directly
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o bin/deployberry-agent-linux-amd64 ./cmd/deployberry-agent
 ```
 
-The daemon has no UI, but its API needs a login like the full panel: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
+### 3. Tests
+```bash
+make test
+```
 
-### 3. Running in Development
+The agent has no UI, but its API needs a login like the full panel: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
+
+### 4. Running in Development
 Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`, and Docker with the Compose plugin to run apps. Prepare the machine once:
 ```bash
 make dev-setup
@@ -57,23 +68,20 @@ To run the server without compiling to a binary:
 # To run the complete unified panel
 make run
 
-# To run only the ContainerApps daemon
-make run-containerapps
+# To run only the orchestrator agent
+make run-agent
 
 # To run the UI with hot reload (needs `pnpm install` in ui/, and the API addresses from .env.example in ui/.env)
 make run-ui
 ```
 
-**Option 2: Running directly via Go CLI (as root)**
+**Option 2: Running directly via Go CLI (as root, from the repository root)**
 ```bash
-# Navigate to the main project directory
-cd deployberry
-
 # Run the complete unified panel
-ENV=dev go run .
+ENV=dev go run ./cmd/deployberry
 
-# Run only the ContainerApps daemon
-ENV=dev go run -tags containerapps_only .
+# Run only the orchestrator agent
+ENV=dev go run ./cmd/deployberry-agent
 ```
 
 ---
@@ -109,7 +117,7 @@ Verifies authorization session validity.
 
 ### 🌐 Caddy and Site Configurations
 
-Caddy is the only web server. It is installed from its official package repository by Go code in `shared/webservers/install.go`; there are no YAML system manifests.
+Caddy is the only web server. It is installed from its official package repository by Go code in `internal/shared/webservers/install.go`; there are no YAML system manifests.
 
 #### `POST /api/caddy/install`, `/start`, `/stop`, `/restart`, `/reload`, `/uninstall`
 Installs or controls Caddy. The response lists each step with its output (`steps`).

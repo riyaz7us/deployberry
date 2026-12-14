@@ -1,32 +1,38 @@
-package shell
+package cli
 
 import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/riyaz7us/deployberry/internal/shared/globals"
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
+	"github.com/riyaz7us/deployberry/internal/shared/shell"
+	"github.com/riyaz7us/deployberry/internal/shared/webservers"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"github.com/riyaz7us/deployberry/internal/shared/globals"
-	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
-// HandleCommand processes CLI commands like "register", "register-agent", "install", "uninstall", etc.
-func HandleCommand(command string) {
+// Run executes a CLI command such as "install", "register" or "register-agent".
+func Run(command string) {
+	if !globals.IsDevelopment() && os.Getuid() != 0 {
+		log.Fatal("This program must be run as root")
+	}
+
 	switch command {
+	case "install-caddy":
+		runInstallCaddy()
 	case "install":
 		runInstall()
 	case "uninstall":
@@ -45,7 +51,7 @@ func HandleCommand(command string) {
 		runRegisterAgent()
 	default:
 		fmt.Printf("Unknown command: %s\n", command)
-		fmt.Println("Available commands: install, uninstall, start, stop, restart, status, logs, exec, register, register-agent")
+		fmt.Println("Available commands: install, install-caddy, uninstall, start, stop, restart, status, logs, exec, register, register-agent")
 	}
 }
 
@@ -154,7 +160,7 @@ func runRegisterAgent() {
 		fmt.Println("Error initializing database:", err)
 		return
 	}
-	jwtSecret := GetJWTSecret()
+	jwtSecret := shell.GetJWTSecret()
 
 	db := repository.GetDB()
 	var user repository.User
@@ -333,7 +339,7 @@ WantedBy=multi-user.target
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	_ = exec.Command("systemctl", "enable", "deployberry").Run()
 
-	if IsServiceActive("deployberry") {
+	if shell.IsServiceActive("deployberry") {
 		fmt.Println("Restarting active DeployBerry service...")
 		_ = exec.Command("systemctl", "restart", "deployberry").Run()
 	} else {
@@ -434,9 +440,9 @@ func runExec() {
 		pwd = "/"
 	}
 
-	escapedPwd := EscapeShellArg(pwd)
+	escapedPwd := shell.EscapeShellArg(pwd)
 	cmdString := fmt.Sprintf("source %s 2>/dev/null && { cd %s 2>/dev/null || { echo \"Warning: Working directory is not accessible. Falling back to home directory.\" >&2; cd ~panel_apps 2>/dev/null || cd /; }; } && exec %s",
-		globals.ENV_PATH, escapedPwd, strings.Join(EscapeShellArgs(args), " "))
+		globals.ENV_PATH, escapedPwd, strings.Join(shell.EscapeShellArgs(args), " "))
 
 	if err := runInteractiveCmd("sudo", "-u", "panel_apps", "-H", "bash", "-c", cmdString); err != nil {
 		os.Exit(1)
@@ -505,75 +511,10 @@ func wireBashrc(filePath, sourceCmd, owner, group string) {
 	}
 }
 
-func StartupCheck() error {
-	if err := repository.InitDatabase(); err != nil {
-		panic("Failed to initialize database: " + err.Error())
+func runInstallCaddy() {
+	fmt.Println("Installing Caddy...")
+	if _, err := webservers.InstallCaddy(); err != nil {
+		log.Fatalf("Failed to install caddy: %v", err)
 	}
-	if err := InitializeDeployBerryEnv(); err != nil {
-		fmt.Println("⚠️ Warning: Failed to initialize master DeployBerry environment:", err)
-	}
-	jwtSecret := GetJWTSecret()
-	os.Setenv("JWT_SECRET", jwtSecret)
-	return nil
-}
-
-func GetJWTSecret() string {
-	if envSecret := os.Getenv("JWT_SECRET"); envSecret != "" {
-		return envSecret
-	}
-	db := repository.GetDB()
-	var jwtSecret repository.Config
-	err := db.Where("key = ?", "jwt_secret").First(&jwtSecret).Error
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			secret := make([]byte, 32)
-			if _, err := rand.Read(secret); err != nil {
-				panic("Failed to generate JWT secret: " + err.Error())
-			}
-			secretBase64 := base64.StdEncoding.EncodeToString(secret)
-			SetJWTSecret(secretBase64)
-			return secretBase64
-		}
-		panic("Failed to get JWT secret: " + err.Error())
-	}
-	return jwtSecret.Value
-}
-
-func SetJWTSecret(secret string) {
-	db := repository.GetDB()
-	if err := db.Create(&repository.Config{Key: "jwt_secret", Value: secret}).Error; err != nil {
-		panic("Failed to set JWT secret: " + err.Error())
-	}
-}
-
-func InitializeDeployBerryEnv() error {
-	envPath := globals.ENV_PATH
-
-	if globals.IsDevelopment() {
-		if _, err := os.Stat(envPath); os.IsNotExist(err) {
-			_ = os.MkdirAll(filepath.Dir(envPath), 0755)
-			baseEnv := "#!/bin/bash\nexport PATH=\"$PATH\"\n"
-			if err := os.WriteFile(envPath, []byte(baseEnv), 0644); err != nil {
-				return err
-			}
-		}
-		if err := exec.Command("id", "-u", "panel_apps").Run(); err != nil {
-			return fmt.Errorf("required system user 'panel_apps' is missing. Please run 'make dev-setup' first")
-		}
-		return nil
-	}
-
-	if _, err := os.Stat(envPath); os.IsNotExist(err) {
-		return fmt.Errorf("global environment file %s is missing. Please run the installer first", envPath)
-	}
-
-	if err := exec.Command("getent", "group", "www-data").Run(); err != nil {
-		return fmt.Errorf("required system group 'www-data' is missing. Please run the installer first")
-	}
-
-	if err := exec.Command("id", "-u", "panel_apps").Run(); err != nil {
-		return fmt.Errorf("required system user 'panel_apps' is missing. Please run the installer first")
-	}
-
-	return nil
+	fmt.Println("Caddy installed successfully.")
 }
