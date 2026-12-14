@@ -124,6 +124,16 @@ func InstallCaddy() ([]StepResult, error) {
 	record.ConfigDir = "/etc/caddy"
 	db.Save(&record)
 
+	return publishSaved(steps)
+}
+
+// publishSaved adds the step that publishes saved sites. Caddy itself works even when it fails.
+func publishSaved(steps []StepResult) ([]StepResult, error) {
+	res := deploySavedSites()
+	steps = append(steps, res)
+	if res.Error != "" {
+		return steps, fmt.Errorf("Caddy is running, but some domains could not be published: %s", res.Error)
+	}
 	return steps, nil
 }
 
@@ -158,6 +168,9 @@ func CaddyAction(action string) ([]StepResult, error) {
 		db.Model(&repository.WebServer{}).Where("type = ?", "caddy").Update("active", true)
 	case "stop":
 		db.Model(&repository.WebServer{}).Where("type = ?", "caddy").Update("active", false)
+	}
+	if action == "start" {
+		return publishSaved(steps)
 	}
 	return steps, nil
 }

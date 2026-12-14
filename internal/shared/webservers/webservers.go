@@ -42,7 +42,19 @@ func (cfg WebConfig) Validate() error {
 	return nil
 }
 
-// CreateWebConfigs saves the site and deploys it to Caddy when Caddy is installed.
+// The site is saved, but its domain does not work yet. Installing or starting Caddy publishes it.
+var (
+	ErrCaddyNotInstalled = errors.New("Caddy is not installed, so the domain does not work yet. Install Caddy from the Caddy Manager page or with `deployberry install-caddy`; saved domains are then published automatically")
+	ErrCaddyNotRunning   = errors.New("Caddy is not running, so the domain does not work yet. Start Caddy from the Caddy Manager page or with `systemctl start caddy`")
+)
+
+// IsCaddyUnavailable reports whether a site was saved but could not be published for lack of a running Caddy.
+func IsCaddyUnavailable(err error) bool {
+	return errors.Is(err, ErrCaddyNotInstalled) || errors.Is(err, ErrCaddyNotRunning)
+}
+
+// CreateWebConfigs saves the site and publishes it through Caddy. It returns nil only when Caddy
+// has loaded the site; see IsCaddyUnavailable for sites that were saved for later.
 func CreateWebConfigs(cfg WebConfig) error {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -50,10 +62,31 @@ func CreateWebConfigs(cfg WebConfig) error {
 	if err := SaveWebConfig(cfg); err != nil {
 		return err
 	}
-	if IsCaddyAvailable() {
-		return DeployCaddyConfig(cfg)
+	return DeployCaddyConfig(cfg)
+}
+
+// deploySavedSites publishes every stored site, for a Caddy that was just installed or started.
+func deploySavedSites() StepResult {
+	res := StepResult{Label: "Publish saved domains"}
+	var records []repository.WebConfig
+	if err := repository.GetDB().Order("domain").Find(&records).Error; err != nil {
+		res.Error = err.Error()
+		return res
 	}
-	return nil
+	var published, failed []string
+	for _, r := range records {
+		if err := DeployCaddyConfig(fromRecord(r)); err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", r.Domain, err))
+		} else {
+			published = append(published, r.Domain)
+		}
+	}
+	res.Output = "no saved domains"
+	if len(records) > 0 {
+		res.Output = "published: " + strings.Join(published, ", ")
+	}
+	res.Error = strings.Join(failed, "\n")
+	return res
 }
 
 // DeleteWebConfigInternal removes a domain's stored and deployed configuration and reloads Caddy.
@@ -64,7 +97,9 @@ func DeleteWebConfigInternal(domain string) {
 	repository.GetDB().Where("domain = ?", domain).Delete(&repository.WebConfig{})
 	os.Remove(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, domain))
 	os.Remove(fmt.Sprintf("%s/%s", CADDY_CONF_DIR, domain))
-	reloadCaddy()
+	if shell.IsServiceActive("caddy") {
+		_ = reloadCaddy()
+	}
 }
 
 // SaveWebConfig stores the configuration in the database and in the local config directory.
@@ -94,10 +129,12 @@ func SaveWebConfig(cfg WebConfig) error {
 	return os.WriteFile(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, cfg.Domain), []byte(caddyConfig), 0644)
 }
 
-func reloadCaddy() {
-	if shell.IsServiceActive("caddy") {
-		_ = runStep("Reload Caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
+func reloadCaddy() error {
+	res := runStep("Reload Caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
+	if res.Error != "" {
+		return fmt.Errorf("Caddy rejected the configuration: %s\n%s", res.Error, res.Output)
 	}
+	return nil
 }
 
 func fromRecord(r repository.WebConfig) WebConfig {
@@ -119,9 +156,6 @@ func Redeploy(domain string) error {
 	var record repository.WebConfig
 	if err := repository.GetDB().Where("domain = ?", domain).First(&record).Error; err != nil {
 		return ErrNotFound
-	}
-	if !IsCaddyAvailable() {
-		return errors.New("caddy is not installed")
 	}
 	return DeployCaddyConfig(fromRecord(record))
 }

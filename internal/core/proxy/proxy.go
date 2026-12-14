@@ -82,7 +82,12 @@ func CreateSite(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	if err := webservers.CreateWebConfigs(cfg); err != nil {
+	err := webservers.CreateWebConfigs(cfg)
+	if webservers.IsCaddyUnavailable(err) {
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration saved", "warning": err.Error()})
+		return
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
@@ -95,6 +100,10 @@ func DeploySite(c *gin.Context) {
 	err := webservers.Redeploy(c.Param("domain"))
 	if errors.Is(err, webservers.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Configuration not found"})
+		return
+	}
+	if webservers.IsCaddyUnavailable(err) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
 	if err != nil {
