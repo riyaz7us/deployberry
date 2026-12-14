@@ -148,6 +148,7 @@ export default defineNuxtPlugin({
       provide: {
         axiosApi: axiosApi,
         sseConnect: sseConnect,
+        apiUrl: defaultUrl,
       },
     };
   },

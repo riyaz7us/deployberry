@@ -16,6 +16,8 @@ DeployBerry™ is an easy-to-use control panel for running apps on your server a
 - **Automatic HTTPS**: Each app's domain is proxied through Caddy, which obtains certificates for you.
 - **Unified & Pluggable**: Run as a complete server panel or compile it as a standalone container controller without UI.
 - **Dynamic Action Buttons**: Commands defined in an app's template (like clearing cache) show up as dashboard buttons.
+- **Backup and Restore**: Back up an app's files, volumes and databases, on the server and on S3-compatible storage, and go back with one click.
+- **Live Status**: See which containers run, whether they are healthy, and their CPU and memory use.
 - **File Manager and Firewall**: Browse and edit server files and manage firewall rules from the dashboard.
 
 ---
@@ -91,8 +93,10 @@ If you want to manually build DeployBerry from source, configure modular build t
 - [x] Separate orchestrator agent binary (`cmd/deployberry-agent`).
 
 ### **Phase 2: Docker Enhancements (IN PROGRESS)**
-- [ ] Docker Engine API client for container status, stats, events and live logs.
-- [ ] Scheduled backups of app volumes and databases, with retention.
+- [x] Docker Engine API client with live container status, CPU and memory use.
+- [x] Backup and restore of app files, volumes and databases, on the server and on S3.
+- [ ] Scheduled backups with retention.
+- [ ] Live logs and event history of containers.
 - [ ] Templates for security, backup and observability tools (CrowdSec, restic, Uptime Kuma, Netdata).
 
 ---

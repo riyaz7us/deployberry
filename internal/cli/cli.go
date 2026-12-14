@@ -274,6 +274,12 @@ func runInstall() {
 			log.Fatalf("Error: Failed to create directory %s: %v", d, err)
 		}
 	}
+	// These hold passwords and everything the apps know
+	for _, d := range []string{"/var/lib/deployberry/data", "/var/lib/deployberry/backups"} {
+		if err := os.Chmod(d, 0700); err != nil {
+			log.Fatalf("Error: Failed to protect directory %s: %v", d, err)
+		}
+	}
 
 	fmt.Println("Installing DeployBerry executable...")
 	selfPath, err := os.Executable()
