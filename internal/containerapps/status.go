@@ -54,6 +54,8 @@ type ContainerStatus struct {
 	OOMKilled bool       `json:"oom_killed,omitempty"`
 	Restarts  int        `json:"restarts"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
+
+	MemoryLimit int64 `json:"memory_limit,omitempty"` // bytes
 }
 
 func containerStatus(c *docker.Container) ContainerStatus {
@@ -65,6 +67,8 @@ func containerStatus(c *docker.Container) ContainerStatus {
 		State:     c.State.Status,
 		OOMKilled: c.State.OOMKilled,
 		Restarts:  c.RestartCount,
+
+		MemoryLimit: c.HostConfig.Memory,
 	}
 	switch c.State.Status {
 	case "running", "paused":
@@ -185,6 +189,12 @@ func liveStatus(ctx context.Context, app *repository.Application) (string, []*do
 	return status, containers, nil
 }
 
+// installStatus reports whether a status is about the installation. It stays until the installation
+// ends or the user does something with the app, whatever the containers do.
+func installStatus(status string) bool {
+	return status == StatusInstalling || status == StatusFailed
+}
+
 func containerAppOf(app *repository.Application) repository.ContainerApp {
 	var containerApp repository.ContainerApp
 	repository.GetDB().Where("application_id = ?", app.ID).Limit(1).Find(&containerApp)
@@ -203,20 +213,22 @@ func RefreshStatus(app *repository.Application) error {
 
 	statusMu.Lock()
 	defer statusMu.Unlock()
-	status, _, err := liveStatus(ctx, app)
+	status, containers, err := liveStatus(ctx, app)
 	if err != nil {
 		return err
 	}
+	containerStates.set(app.ID, containers)
+	defer statusChanges.notify()
 	return storeStatus(app, status)
 }
 
+// storeStatus saves an app's status. The caller notifies statusChanges.
 func storeStatus(app *repository.Application, status string) error {
 	// Only this column: the app may be changed elsewhere at the same time
 	if err := repository.GetDB().Model(&repository.Application{}).Where("id = ?", app.ID).UpdateColumn("status", status).Error; err != nil {
 		return fmt.Errorf("failed to store the app's status: %w", err)
 	}
 	app.Status = status
-	statusChanges.notify()
 	return nil
 }
 
@@ -346,13 +358,16 @@ func (w *statusWatcher) check(ctx context.Context) error {
 	defer statusMu.Unlock()
 
 	var apps []repository.Application
-	err := repository.GetDB().Where("language = ? AND status NOT IN ?", "docker", []string{StatusInstalling, StatusFailed}).Find(&apps).Error
-	if err != nil {
+	if err := repository.GetDB().Where("language = ?", "docker").Find(&apps).Error; err != nil {
 		return fmt.Errorf("failed to load apps: %w", err)
 	}
+	// One notification for all changes of this check. Also without a new status, because the state of
+	// single containers may have changed.
+	defer statusChanges.notify()
 	if !connected {
+		containerStates.clear()
 		for i := range apps {
-			if apps[i].Status != StatusUnknown {
+			if apps[i].Status != StatusUnknown && !installStatus(apps[i].Status) {
 				if err := storeStatus(&apps[i], StatusUnknown); err != nil {
 					return err
 				}
@@ -387,11 +402,12 @@ func (w *statusWatcher) check(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		containerStates.set(app.ID, own)
 		status, recheck := appStatus(own, time.Now())
 		if recheck > 0 {
 			w.recheck(app.ID, recheck)
 		}
-		if status != app.Status {
+		if status != app.Status && !installStatus(app.Status) {
 			if err := storeStatus(app, status); err != nil {
 				return err
 			}

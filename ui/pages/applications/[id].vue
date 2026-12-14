@@ -218,39 +218,37 @@
 
 			<!-- Status & Logs -->
 			<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-				<!-- Application Status -->
-				<div class="card p-4 bg-base-200">
-					<h3 class="font-semibold text-base-content mb-3">Application Status</h3>
-					<div v-if="!appStatus" class="text-center py-4">
+				<!-- Containers -->
+				<div v-if="application.runtime === 'docker'" class="card p-4 bg-base-200">
+					<h3 class="font-semibold text-base-content mb-3">Containers</h3>
+					<div v-if="!liveApp" class="text-center py-4">
 						<Icon name="mdi:loading" size="24" class="animate-spin text-base-content/60 mx-auto mb-2" />
 						<p class="text-base-content/60 text-sm">Checking status...</p>
 					</div>
 					<div v-else class="space-y-2 text-sm">
-						<div class="flex justify-between gap-4">
-							<span class="text-base-content/60">Status:</span>
-							<span class="text-right">
-								<span class="capitalize">{{ appStatus.status }}</span>
-								<span class="block text-xs text-base-content/60">{{ getStatusHelp(appStatus.status) }}</span>
-							</span>
-						</div>
-						<div v-if="appStatus.started_at" class="flex justify-between">
-							<span class="text-base-content/60">Running since:</span>
-							<span class="text-base-content/80">{{ formatDate(appStatus.started_at) }}</span>
-						</div>
-						<p v-if="appStatus.error" class="text-xs text-error break-words">{{ appStatus.error }}</p>
-
-						<div v-if="appStatus.containers?.length" class="pt-2 space-y-2">
-							<div v-for="c in appStatus.containers" :key="c.id" class="bg-base-300 p-2 rounded flex justify-between gap-4">
+						<p v-if="getStatusHelp(liveApp.status)" class="text-base-content/60">{{ getStatusHelp(liveApp.status) }}</p>
+						<p v-if="!liveApp.containers.length" class="text-base-content/60">This app has no containers</p>
+						<div v-for="c in liveApp.containers" :key="c.id" class="bg-base-300 p-3 rounded space-y-2">
+							<div class="flex justify-between gap-4">
 								<div class="min-w-0">
 									<div class="font-medium">{{ c.service || c.name }}</div>
 									<div class="text-xs font-mono text-base-content/60 truncate" :title="c.image">{{ c.image }}</div>
 								</div>
 								<div class="text-right text-xs flex-shrink-0">
-									<div :class="containerClass(c)">{{ c.health ? `${c.state}, ${c.health}` : c.state }}</div>
-									<div v-if="c.oom_killed" class="text-error">out of memory</div>
-									<div v-else-if="c.exit_code !== undefined" class="text-base-content/60">exit code {{ c.exit_code }}</div>
-									<div v-if="c.restarts" class="text-base-content/60">{{ c.restarts }} restarts</div>
+									<div :class="getContainerClass(c)" class="font-medium">{{ getContainerState(c) }}</div>
+									<div v-if="c.started_at" class="text-base-content/60">since {{ formatDate(c.started_at) }}</div>
+									<div v-if="c.restarts" class="text-warning">{{ c.restarts }} restarts</div>
 								</div>
+							</div>
+							<div v-if="c.memory !== undefined" class="flex gap-6 text-xs">
+								<span title="100% is one CPU core">
+									<span class="text-base-content/60">CPU</span>
+									{{ c.cpu_percent === undefined ? '…' : `${c.cpu_percent.toFixed(1)}%` }}
+								</span>
+								<span>
+									<span class="text-base-content/60">Memory</span>
+									{{ formatBytes(c.memory) }}<template v-if="c.memory_limit"> of {{ formatBytes(c.memory_limit) }}</template>
+								</span>
 							</div>
 						</div>
 					</div>
@@ -473,7 +471,7 @@ useHead({
 })
 const commands = ref(null)
 const editableFiles = ref([])
-const appStatus = ref(null)
+const liveApp = ref(null)
 const logs = ref([])
 const loading = ref(true)
 const statusLoading = ref(false)
@@ -598,30 +596,15 @@ const saveFile = async () => {
 	}
 }
 
-// Load application status
-const loadStatus = async () => {
-	if (!application.value) return
-
-	try {
-		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/status`)
-		appStatus.value = response.data.data
-	} catch (error) {
-		console.error('Failed to load status:', error)
-	}
-}
-
-// Keep the status up to date
-useLiveAppStatuses((statuses) => {
-	const status = statuses.get(application.value?.id)
-	if (!status) return
-	application.value.status = status
-	loadStatus()
+// Status, containers and their resource usage
+useLive(`app:${route.params.id}`, (app) => {
+	liveApp.value = app
+	if (application.value) application.value.status = app.status
 })
 
-const containerClass = (c) => {
-	if (c.health === 'unhealthy' || c.state === 'restarting' || c.state === 'dead' || c.oom_killed) return 'text-error'
-	if (c.state === 'running') return c.health === 'starting' ? 'text-info' : 'text-success'
-	return 'text-base-content/60'
+const formatBytes = (bytes) => {
+	const mb = bytes / 1024 / 1024
+	return mb < 1024 ? `${mb.toFixed(mb < 10 ? 1 : 0)} MB` : `${(mb / 1024).toFixed(1)} GB`
 }
 
 // Load application logs
@@ -655,7 +638,6 @@ const toggleAppStatus = async () => {
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
-			await loadStatus() // Refresh status
 			snackbar.add({
 				type: "success",
 				text: action === 'start' ? 'Application started' : 'Application stopped'
@@ -683,7 +665,6 @@ const restartApp = async () => {
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
-			await loadStatus() // Refresh status
 			snackbar.add({
 				type: "success",
 				text: "Application restarted successfully"
@@ -711,7 +692,6 @@ const updateApp = async () => {
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
-			loadStatus()
 			snackbar.add({
 				type: "success",
 				text: "Application updated successfully"
@@ -908,7 +888,6 @@ const formatDate = (dateString) => {
 // Load on mount
 onMounted(async () => {
 	await loadApplication() // the others need the application
-	loadStatus()
 	loadLogs()
 	loadEditableFiles()
 })

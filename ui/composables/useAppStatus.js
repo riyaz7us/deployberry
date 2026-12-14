@@ -1,11 +1,12 @@
-// Statuses of an application, see internal/containerapps/status.go
+// Statuses of an application, see internal/containerapps/status.go. They are explained where the
+// list of containers does not show the reason.
 const statuses = {
-  running: { class: 'bg-green-500 text-white', help: 'All containers are running' },
-  starting: { class: 'bg-blue-500 text-white', help: 'Running, but a health check has not passed yet' },
-  degraded: { class: 'bg-orange-500 text-white', help: 'A part of the app is down or unhealthy' },
+  running: { class: 'bg-green-500 text-white', help: '' },
+  starting: { class: 'bg-blue-500 text-white', help: '' },
+  degraded: { class: 'bg-orange-500 text-white', help: '' },
   restarting: { class: 'bg-orange-500 text-white', help: 'The app crashes and is restarted again and again' },
-  crashed: { class: 'bg-red-500 text-white', help: 'The app was stopped by an error' },
-  stopped: { class: 'bg-gray-500 text-white', help: 'The app is stopped' },
+  crashed: { class: 'bg-red-500 text-white', help: '' },
+  stopped: { class: 'bg-gray-500 text-white', help: '' },
   unknown: { class: 'bg-gray-500 text-white', help: 'Docker is not reachable' },
   installing: { class: 'bg-blue-500 text-white', help: 'The app is being installed' },
   failed: { class: 'bg-red-500 text-white', help: 'The installation failed' },
@@ -20,15 +21,15 @@ export const getStatusClass = (status) => statuses[status]?.class || 'bg-gray-50
 export const getStatusHelp = (status) => statuses[status]?.help || ''
 export const isAppActive = (status) => activeStatuses.includes(status)
 
-// Calls onStatuses with a map of application ID to status, at first and after every change,
-// for as long as the calling component is shown.
-export const useLiveAppStatuses = (onStatuses) => {
-  const { $sseConnect } = useNuxtApp()
-  let connection = null
-  onMounted(() => {
-    connection = $sseConnect('/applications/status/stream', (data) => {
-      onStatuses(new Map(JSON.parse(data).map(app => [app.id, app.status])))
-    })
-  })
-  onBeforeUnmount(() => connection?.close())
+// A container's state in words and as a text color
+export const getContainerState = (c) => {
+  if (c.oom_killed) return 'out of memory'
+  if (c.health) return c.health === 'starting' ? 'starting' : c.health
+  if (c.state === 'exited') return c.exit_code ? `exited with code ${c.exit_code}` : 'exited'
+  return c.state
+}
+export const getContainerClass = (c) => {
+  if (c.oom_killed || c.health === 'unhealthy' || ['restarting', 'dead'].includes(c.state)) return 'text-error'
+  if (c.state === 'running') return c.health === 'starting' ? 'text-info' : 'text-success'
+  return c.exit_code && ![130, 137, 143].includes(c.exit_code) ? 'text-error' : 'text-base-content/60'
 }

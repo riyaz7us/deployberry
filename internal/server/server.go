@@ -48,6 +48,7 @@ func New() (*gin.Engine, *gin.RouterGroup) {
 	api := r.Group("/api")
 	api.Use(AuthMiddleware())
 	api.GET("/logged-in", LoggedIn)
+	api.GET("/stream", Stream)
 
 	// Binaries that serve the UI replace this fallback
 	r.NoRoute(func(c *gin.Context) {

@@ -197,7 +197,7 @@ func GetApplicationStatus(c *gin.Context) {
 		if err != nil {
 			status, result.Error = StatusUnknown, err.Error()
 		}
-		if app.Status != StatusInstalling && app.Status != StatusFailed {
+		if !installStatus(app.Status) {
 			result.Status = status
 		}
 		mainService := containerAppOf(app).ContainerName
@@ -216,57 +216,6 @@ func GetApplicationStatus(c *gin.Context) {
 	}
 	result.IsHealthy = result.Status == StatusRunning
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
-}
-
-// StreamApplicationStatuses sends the status of every application as server-sent events: all of
-// them at first and again after every change.
-func StreamApplicationStatuses(c *gin.Context) {
-	changed, unsubscribe := statusChanges.subscribe()
-	defer unsubscribe()
-	keepAlive := time.NewTicker(25 * time.Second) // proxies close connections that stay silent
-	defer keepAlive.Stop()
-
-	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache")
-	c.Header("X-Accel-Buffering", "no")
-
-	send := func() bool {
-		statuses := []struct {
-			ID     uint   `json:"id"`
-			Status string `json:"status"`
-		}{}
-		if err := repository.GetDB().Model(&repository.Application{}).Order("id").Find(&statuses).Error; err != nil {
-			return false
-		}
-		data, err := json.Marshal(statuses)
-		if err != nil {
-			return false
-		}
-		if _, err := fmt.Fprintf(c.Writer, "data: %s\n\n", data); err != nil {
-			return false
-		}
-		c.Writer.Flush()
-		return true
-	}
-
-	if !send() {
-		return
-	}
-	for {
-		select {
-		case <-c.Request.Context().Done():
-			return
-		case <-changed:
-			if !send() {
-				return
-			}
-		case <-keepAlive.C:
-			if _, err := fmt.Fprint(c.Writer, ": keep-alive\n\n"); err != nil {
-				return
-			}
-			c.Writer.Flush()
-		}
-	}
 }
 
 // GetApplicationConfig returns the stored variables of an application
@@ -354,6 +303,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 
 		if !isContainerApp(app) {
 			_ = storeStatus(app, statusAfter[commandName])
+			statusChanges.notify()
 		}
 
 		c.JSON(http.StatusOK, gin.H{
