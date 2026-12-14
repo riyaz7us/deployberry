@@ -1,0 +1,445 @@
+package applications
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/riyaz7us/deployberry/internal/containerapps"
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
+	"github.com/riyaz7us/deployberry/internal/shared/webservers"
+
+	"github.com/gin-gonic/gin"
+)
+
+// ApplicationStatus represents the current status of an application
+type ApplicationStatus struct {
+	Status      string `json:"status"`
+	IsRunning   bool   `json:"is_running"`
+	IsHealthy   bool   `json:"is_healthy"`
+	LastChecked string `json:"last_checked"`
+	Uptime      string `json:"uptime"`
+	MemoryUsage string `json:"memory_usage,omitempty"`
+	CPUUsage    string `json:"cpu_usage,omitempty"`
+}
+
+// ApplicationConfig represents configuration for an application
+type ApplicationConfig struct {
+	Variables map[string]string `json:"variables"`
+}
+
+const nativeAppError = "This is a native application. Native apps are managed by the legacy/native release of DeployBerry."
+
+// isContainerApp reports whether an application runs in Docker.
+// Records left from a native installation are only listed, never acted on.
+func isContainerApp(app *repository.Application) bool {
+	return app.Language == "docker"
+}
+
+// loadApp finds the application named by the :id parameter, or writes an error response.
+// With containerOnly, native records are refused.
+func loadApp(c *gin.Context, containerOnly bool) (*repository.Application, bool) {
+	var app repository.Application
+	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
+		return nil, false
+	}
+	if containerOnly && !isContainerApp(&app) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": nativeAppError})
+		return nil, false
+	}
+	return &app, true
+}
+
+// ListApplications returns all installed applications
+func ListApplications(c *gin.Context) {
+	var applications []repository.Application
+	query := repository.GetDB().Model(&repository.Application{})
+
+	if search := c.Query("search"); search != "" {
+		like := "%" + search + "%"
+		query = query.Where("title LIKE ? OR display_name LIKE ? OR domain LIKE ? OR path LIKE ?", like, like, like, like)
+	}
+	if status := c.Query("status"); status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if provider := c.Query("provider"); provider != "" {
+		query = query.Where("provider = ?", provider)
+	}
+
+	if err := query.Order("created_at DESC").Find(&applications).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch applications"})
+		return
+	}
+
+	type AppResponse struct {
+		ID           uint      `json:"id"`
+		Path         string    `json:"path"`
+		Domain       string    `json:"domain"`
+		Provider     string    `json:"provider"`
+		Title        string    `json:"title"`
+		DisplayName  string    `json:"display_name"`
+		Version      string    `json:"version"`
+		Runtime      string    `json:"runtime"`
+		DeployMethod string    `json:"deploy_method"`
+		Status       string    `json:"status"`
+		Variables    string    `json:"variables"`
+		CreatedAt    time.Time `json:"created_at"`
+		UpdatedAt    time.Time `json:"updated_at"`
+	}
+
+	responseData := make([]AppResponse, len(applications))
+	for i, app := range applications {
+		responseData[i] = AppResponse{
+			ID:           app.ID,
+			Path:         app.Path,
+			Domain:       app.Domain,
+			Provider:     app.Provider,
+			Title:        app.Title,
+			DisplayName:  app.DisplayName,
+			Version:      app.Version,
+			Runtime:      app.Language,
+			DeployMethod: app.DeployMethod,
+			Status:       app.Status,
+			Variables:    app.Variables,
+			CreatedAt:    app.CreatedAt,
+			UpdatedAt:    app.UpdatedAt,
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    responseData,
+		"count":   len(responseData),
+	})
+}
+
+// GetApplication returns a specific application by ID
+func GetApplication(c *gin.Context) {
+	app, ok := loadApp(c, false)
+	if !ok {
+		return
+	}
+
+	description := "Containerized application managed by Docker Compose"
+	webserver := "proxy"
+	commands := make(map[string]interface{})
+
+	if !isContainerApp(app) {
+		description = nativeAppError
+		webserver = "unknown"
+	} else if app.Provider != "custom" {
+		if m, err := containerapps.FetchManifest(app.Provider); err == nil {
+			description = m.Description
+			webserver = m.Webserver.Mode
+			for key, cmd := range m.Commands {
+				commands[key] = map[string]interface{}{
+					"label": cmd.Label,
+					"run":   cmd.Run,
+					"args":  cmd.Args,
+				}
+			}
+		}
+	}
+
+	response := gin.H{
+		"success": true,
+		"data": gin.H{
+			"id":              app.ID,
+			"name":            app.Title,
+			"title":           app.Title,
+			"display_name":    app.DisplayName,
+			"description":     description,
+			"version":         app.Version,
+			"provider":        app.Provider,
+			"path":            app.Path,
+			"domain":          app.Domain,
+			"status":          app.Status,
+			"runtime":         app.Language,
+			"webserver":       webserver,
+			"process_manager": "docker-compose",
+			"deploy_method":   app.DeployMethod,
+			"variables":       app.Variables,
+			"created_at":      app.CreatedAt,
+			"updated_at":      app.UpdatedAt,
+		},
+	}
+	if len(commands) > 0 {
+		response["commands"] = commands
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// GetApplicationStatus returns the current status of an application
+func GetApplicationStatus(c *gin.Context) {
+	app, ok := loadApp(c, false)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": ApplicationStatus{
+			Status:      app.Status,
+			IsRunning:   app.Status == "running",
+			IsHealthy:   app.Status == "running",
+			LastChecked: time.Now().Format(time.RFC3339),
+		},
+	})
+}
+
+// GetApplicationConfig returns the stored variables of an application
+func GetApplicationConfig(c *gin.Context) {
+	app, ok := loadApp(c, false)
+	if !ok {
+		return
+	}
+	variables := make(map[string]string)
+	if app.Variables != "" {
+		_ = json.Unmarshal([]byte(app.Variables), &variables)
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    ApplicationConfig{Variables: variables},
+	})
+}
+
+// UpdateApplication updates an application's stored variables
+func UpdateApplication(c *gin.Context) {
+	var req struct {
+		Path      string            `json:"path" binding:"required"`
+		Variables map[string]string `json:"variables"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	db := repository.GetDB()
+	var app repository.Application
+	if err := db.Where("path = ?", req.Path).First(&app).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
+		return
+	}
+
+	if req.Variables != nil {
+		variablesJSON, _ := json.Marshal(req.Variables)
+		app.Variables = string(variablesJSON)
+	}
+	app.UpdatedAt = time.Now()
+	if err := db.Save(&app).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update application"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Application updated successfully",
+		"data":    app,
+	})
+}
+
+// ExecuteApplicationCommand runs a lifecycle action (start, stop, restart) on the compose stack
+func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
+	statusAfter := map[string]string{
+		"start":   "running",
+		"stop":    "stopped",
+		"restart": "running",
+	}
+	return func(c *gin.Context) {
+		app, ok := loadApp(c, true)
+		if !ok {
+			return
+		}
+
+		output, err := containerapps.RunContainerLifecycleCommand(app, commandName)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":   fmt.Sprintf("Failed to execute lifecycle command '%s'", commandName),
+				"details": err.Error(),
+				"output":  output,
+			})
+			return
+		}
+
+		if newStatus, exists := statusAfter[commandName]; exists {
+			app.Status = newStatus
+			app.UpdatedAt = time.Now()
+			repository.GetDB().Save(app)
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": fmt.Sprintf("Command '%s' executed successfully", commandName),
+			"output":  output,
+		})
+	}
+}
+
+// DeleteApplication removes the compose stack and, unless keep_data is set, its files, volumes and web config
+func DeleteApplication(c *gin.Context) {
+	app, ok := loadApp(c, false)
+	if !ok {
+		return
+	}
+
+	if !isContainerApp(app) {
+		// Only the record: removing a native app's runtime, database and files needs the legacy release.
+		if err := repository.GetDB().Delete(app).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove application record", "details": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Application record removed. Its files, database and processes were left on the server.",
+		})
+		return
+	}
+
+	if err := containerapps.DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to delete container app",
+			"details": err.Error(),
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Application deleted successfully",
+	})
+}
+
+// UpdateApplicationManifest pulls the latest template and runs its update steps
+func UpdateApplicationManifest(c *gin.Context) {
+	app, ok := loadApp(c, true)
+	if !ok {
+		return
+	}
+
+	steps, err := containerapps.UpdateContainerAppInternal(app)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to update container app",
+			"details": err.Error(),
+		})
+		return
+	}
+	_ = ConfigureAppWebserver(app)
+	app.UpdatedAt = time.Now()
+	repository.GetDB().Save(app)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Application updated successfully",
+		"steps":   steps,
+	})
+}
+
+// RunApplicationCommand executes a manifest command inside the application's container
+func RunApplicationCommand(c *gin.Context) {
+	var req struct {
+		Command string            `json:"command" binding:"required"`
+		Args    map[string]string `json:"args,omitempty"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	app, ok := loadApp(c, true)
+	if !ok {
+		return
+	}
+
+	output, err := containerapps.RunContainerAppCommandInternal(app, req.Command, req.Args)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to execute command",
+			"details": err.Error(),
+			"output":  output,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": fmt.Sprintf("Command '%s' executed successfully", req.Command),
+		"output":  output,
+	})
+}
+
+// GetApplicationLogs returns the compose stack's logs
+func GetApplicationLogs(c *gin.Context) {
+	app, ok := loadApp(c, true)
+	if !ok {
+		return
+	}
+
+	output, err := containerapps.GetContainerAppLogsInternal(app, c.Query("lines"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to fetch logs",
+			"details": err.Error(),
+			"output":  output,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"logs":    output,
+	})
+}
+
+// ListEditableFiles lists files of an application that can be edited in the UI.
+// Container apps have none: their compose file and .env are rewritten on every update.
+func ListEditableFiles(c *gin.Context) {
+	if _, ok := loadApp(c, false); !ok {
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"files":   []string{},
+	})
+}
+
+// ConfigureAppWebserver points the application's domain at its container through Caddy
+func ConfigureAppWebserver(app *repository.Application) error {
+	if app.Domain == "" {
+		return nil // Direct IP / domainless service, no web server config required
+	}
+
+	var containerApp repository.ContainerApp
+	if err := repository.GetDB().Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
+		return fmt.Errorf("container metadata not found: %w", err)
+	}
+
+	return webservers.CreateWebConfigs(webservers.WebConfig{
+		Domain:          app.Domain,
+		RootPath:        app.Path,
+		EnableGzip:      true,
+		EnableCache:     true,
+		ReverseProxyURL: fmt.Sprintf("http://127.0.0.1:%d", containerApp.HostPort),
+	})
+}
+
+// RepublishApplicationWebConfig regenerates and deploys the application's web server config
+func RepublishApplicationWebConfig(c *gin.Context) {
+	app, ok := loadApp(c, true)
+	if !ok {
+		return
+	}
+	if app.Domain == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This application has no domain configured (Direct TCP/IP service)"})
+		return
+	}
+
+	if err := ConfigureAppWebserver(app); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "Failed to republish web server configuration",
+			"details": err.Error(),
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Web server configuration republished and reloaded successfully",
+	})
+}

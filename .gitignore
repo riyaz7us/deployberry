@@ -6,3 +6,5 @@ build
 deployberry-manifests
 bin
 releases
+*.exe
+gin-bin*

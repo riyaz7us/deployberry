@@ -10,10 +10,10 @@ ui:
 	cd ui && pnpm build && pnpm generate
 
 backend:
-	cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/deployberry-linux-amd64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false -o bin/deployberry-linux-amd64 ./cmd/deployberry
 
 containerapps:
-	cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/containerapps-linux-amd64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o bin/containerapps-linux-amd64 ./cmd/deployberry
 
 # Prepares this machine for development (once): app user, environment file, app templates
 dev-setup:
@@ -23,10 +23,10 @@ dev-check:
 	@id -u panel_apps >/dev/null 2>&1 || { echo "The app user 'panel_apps' is missing. Run 'make dev-setup' first."; exit 1; }
 
 run: dev-check
-	cd deployberry && $(GO_RUN) .
+	$(GO_RUN) ./cmd/deployberry
 
 run-containerapps: dev-check
-	cd deployberry && $(GO_RUN) -tags containerapps_only .
+	$(GO_RUN) -tags containerapps_only ./cmd/deployberry
 
 run-ui:
 	cd ui && pnpm dev
