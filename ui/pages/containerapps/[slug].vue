@@ -191,6 +191,17 @@
               </div>
             </div>
 
+            <!-- Persistent data (single-container apps; compose files define their own volumes) -->
+            <div v-if="usesSingleContainer">
+              <label class="label text-xs font-semibold">Data Folders to Keep (Optional)</label>
+              <textarea v-model="volumesText" class="textarea textarea-bordered w-full font-mono text-xs h-20"
+                placeholder="/app/data&#10;/app/uploads"></textarea>
+              <p class="text-[10px] text-base-content/50 mt-1">
+                Folders inside the container whose files must survive updates, one per line.
+                <span v-if="customSource === 'direct'">Folders the image itself declares as data are added automatically.</span>
+              </p>
+            </div>
+
             <!-- Routing & Ingress Configuration -->
             <div class="space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2">
@@ -275,7 +286,7 @@
                 <div v-for="variable in requirements.variables" :key="variable.key">
                   <label class="label text-xs font-semibold">
                     <span>{{ variable.prompt }}</span>
-                    <span v-if="variable.required" class="text-error text-[10px]">*required</span>
+                    <span v-if="variable.required && !variable.generate" class="text-error text-[10px]">*required</span>
                   </label>
 
                   <select v-if="variable.type === 'select'" v-model="installForm.vars[variable.key]"
@@ -284,8 +295,8 @@
                   </select>
 
                   <input v-else :type="variable.secret ? 'password' : 'text'" v-model="installForm.vars[variable.key]"
-                    :required="variable.required" class="input input-bordered w-full"
-                    :placeholder="variable.default || ''" />
+                    :required="variable.required && !variable.generate" class="input input-bordered w-full"
+                    :placeholder="variable.generate ? 'Leave empty to generate' : (variable.default || '')" />
                   <p class="text-[10px] text-base-content/50 mt-1">{{ variable.helper }}</p>
                 </div>
               </div>
@@ -422,10 +433,15 @@
             <p class="py-4 text-xs text-base-content/70">
               <span v-if="deployStatus === 'installing'">Performing code pull, compose template rendering, and container
                 builds...</span>
-              <span v-else-if="deployStatus === 'success'">Container deployed successfully! Webserver proxy has been
-                registered.</span>
+              <span v-else-if="deployStatus === 'success'">Container deployed successfully!
+                <template v-if="installForm.domain && !deployWarning">Its domain has been published through Caddy.</template></span>
               <span v-else>Deployment failed.See error logs below: </span>
             </p>
+
+            <div v-if="deployWarning" class="alert alert-warning text-xs p-3 mb-2">
+              <Icon name="mdi:alert" class="w-4 h-4 shrink-0" />
+              <span>{{ deployWarning }}</span>
+            </div>
 
             <!-- Steps logs console -->
             <div class="space-y-4 mt-2 max-h-80 overflow-y-auto pr-1">
@@ -482,10 +498,14 @@ const gitInspectError = ref('');
 const gitInspectResult = ref(null);
 const gitBuildMode = ref('dockerfile'); // dockerfile, compose
 const detectedProfiles = ref([]);
+const volumesText = ref('');
+const usesSingleContainer = computed(() => slug === 'custom' &&
+  (customSource.value === 'git' ? gitBuildMode.value === 'dockerfile' : directMode.value === 'image'));
 
 const requirements = ref({});
 const deploying = ref(false);
 const deployStatus = ref('installing'); // installing, success, error
+const deployWarning = ref('');
 const stepsLogs = ref([]);
 const progressModal = ref(null);
 
@@ -647,6 +667,7 @@ const launchDeployment = async () => {
     deploying.value = true;
     deployStatus.value = 'installing';
     stepsLogs.value = [];
+    deployWarning.value = '';
 
     // Open console modal
     if (progressModal.value) {
@@ -654,13 +675,15 @@ const launchDeployment = async () => {
     }
 
     const payload = {
-      ...installForm.value
+      ...installForm.value,
+      volumes: usesSingleContainer.value ? volumesText.value.split('\n').map(v => v.trim()).filter(Boolean) : []
     };
 
     const response = await useNuxtApp().$axiosApi.post(`/containerapps/registry/${slug}/install`, payload);
 
     if (response.data.success) {
       deployStatus.value = 'success';
+      deployWarning.value = response.data.warning || '';
       stepsLogs.value = response.data.steps || [{ name: "Docker compose deployment", output: "Container deployed successfully" }];
       useNuxtApp().$toast?.success("Container stack deployed successfully!");
     } else {

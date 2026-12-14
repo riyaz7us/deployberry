@@ -28,6 +28,7 @@ type Variable struct {
 	Default  string   `yaml:"default" json:"default"`
 	Required bool     `yaml:"required" json:"required"`
 	Secret   bool     `yaml:"secret" json:"secret"`
+	Generate bool     `yaml:"generate,omitempty" json:"generate,omitempty"` // Left empty, the panel generates a random value
 	Options  []string `yaml:"options,omitempty" json:"options,omitempty"`
 	Type     string   `yaml:"type,omitempty" json:"type,omitempty"`     // text, number, select
 	Helper   string   `yaml:"helper,omitempty" json:"helper,omitempty"` // Help text for UI

@@ -41,7 +41,12 @@ func GenerateCaddyConfig(cfg WebConfig) (string, error) {
 	return tpl.String(), nil
 }
 
+// DeployCaddyConfig writes the site to Caddy's configuration and loads it. A site that Caddy rejects
+// is taken out again: it would block every later reload, and with it all other sites.
 func DeployCaddyConfig(cfg WebConfig) error {
+	if !IsCaddyAvailable() {
+		return ErrCaddyNotInstalled
+	}
 	caddyConfig, err := GenerateCaddyConfig(cfg)
 	if err != nil {
 		return err
@@ -59,6 +64,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 	}
 
 	configPath := fmt.Sprintf("%s/%s", CADDY_CONF_DIR, cfg.Domain)
+	previous, readErr := os.ReadFile(configPath)
 	if err := os.WriteFile(configPath, []byte(caddyConfig), 0644); err != nil {
 		return fmt.Errorf("failed to write caddy config file: %w", err)
 	}
@@ -68,9 +74,17 @@ func DeployCaddyConfig(cfg WebConfig) error {
 		return fmt.Errorf("failed to update caddyfile imports: %w", err)
 	}
 
-	// Reload Caddy to apply changes, but only if it's active
-	reloadCaddy()
-
+	if !shell.IsServiceActive("caddy") {
+		return ErrCaddyNotRunning // it loads the site when it starts
+	}
+	if err := reloadCaddy(); err != nil {
+		if readErr == nil {
+			_ = os.WriteFile(configPath, previous, 0644)
+		} else {
+			_ = os.Remove(configPath)
+		}
+		return err
+	}
 	return nil
 }
 

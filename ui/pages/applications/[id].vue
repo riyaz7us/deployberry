@@ -697,6 +697,9 @@ const updateApp = async () => {
 				type: "success",
 				text: "Application updated successfully"
 			})
+			if (response.data.warning) {
+				snackbar.add({ type: "warning", text: response.data.warning })
+			}
 		} else {
 			throw new Error(response.data.message || "Failed to update application")
 		}
@@ -730,7 +733,7 @@ const republishWebConfig = async () => {
 		console.error('Failed to republish web configuration:', error)
 		snackbar.add({
 			type: "error",
-			text: error.response?.data?.details || error.response?.data?.error || error.message || "Failed to republish web configuration"
+			text: error.data?.details || error.data?.error || error.message || "Failed to republish web configuration"
 		})
 	} finally {
 		webConfigLoading.value = false

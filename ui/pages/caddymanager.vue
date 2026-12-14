@@ -337,7 +337,7 @@ const controlCaddy = (action) => {
       console.error(`Error during caddy ${action}:`, error)
       snackbar.add({
         type: "error",
-        text: `Error during caddy ${action}: ${error.response?.data?.message || error.response?.data?.error || error.message}`
+        text: `Error during caddy ${action}: ${useNuxtApp().$axiosApi.getError(error).error}`
       })
     })
     .finally(() => {
@@ -361,7 +361,8 @@ const createConfig = () => {
 
   useNuxtApp()
     .$axiosApi.post('/webconfigs', configData)
-    .then(() => {
+    .then((res) => {
+      if (res.data.warning) snackbar.add({ type: "warning", text: res.data.warning })
       showCreateConfig.value = false
       newConfigDomain.value = ''
       newConfigContent.value = ''

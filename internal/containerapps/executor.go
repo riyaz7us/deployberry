@@ -1,6 +1,7 @@
 package containerapps
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -79,6 +80,10 @@ func writeEnvFile(appPath string, vars map[string]string) error {
 	if err := os.WriteFile(envPath, []byte(b.String()), 0600); err != nil {
 		return fmt.Errorf("failed to write .env file: %w", err)
 	}
+	// WriteFile keeps the mode of an existing file, such as an .env from a Git repository
+	if err := os.Chmod(envPath, 0600); err != nil {
+		return fmt.Errorf("failed to protect .env file: %w", err)
+	}
 	return nil
 }
 
@@ -95,18 +100,19 @@ func SanitizeComposeContent(content string) string {
 	return strings.Join(cleanLines, "\n")
 }
 
-// syncComposeStack substitutes variables, writes docker-compose.yml and .env, then runs the given compose action
-func syncComposeStack(appPath string, composeContent string, vars map[string]string, action string) error {
+// writeComposeStack substitutes variables and writes docker-compose.yml and .env
+func writeComposeStack(appPath string, composeContent string, vars map[string]string) error {
 	composeContent = SanitizeComposeContent(shell.SubstituteVars(composeContent, vars))
 	composePath := filepath.Join(appPath, "docker-compose.yml")
 	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
 		return fmt.Errorf("failed to write docker-compose.yml: %w", err)
 	}
 
-	if err := writeEnvFile(appPath, vars); err != nil {
-		return err
-	}
+	return writeEnvFile(appPath, vars)
+}
 
+// runCompose runs a compose action on the app's stack
+func runCompose(appPath string, action string) error {
 	cmd := fmt.Sprintf("cd %s && %s %s", shell.EscapeShellArg(appPath), GetComposeCmd(), action)
 	res := shell.ExecuteCommand(cmd)
 	if !res.Success {
@@ -139,19 +145,16 @@ func RunSourceDeployment(vars map[string]string) error {
 		return fmt.Errorf("unsupported deployment method: %s", method)
 	}
 
-	source := vars["GIT_REPO"]
-	if source == "" {
-		return fmt.Errorf("git repository URL not configured")
-	}
 	branch := vars["GIT_BRANCH"]
 
 	// If it's already a cloned git repository, pull latest changes
 	if _, err := os.Stat(filepath.Join(appPath, ".git")); err == nil {
-		result := files.GitPull(files.GitOperation{Path: appPath, Branch: branch})
-		if !result.Success {
-			return fmt.Errorf("git pull failed: %s", result.Error)
-		}
-		return nil
+		return pullSource(appPath, branch)
+	}
+
+	source := vars["GIT_REPO"]
+	if source == "" {
+		return fmt.Errorf("git repository URL not configured")
 	}
 
 	return files.GitClone(files.GitCloneOptions{
@@ -160,6 +163,43 @@ func RunSourceDeployment(vars map[string]string) error {
 		TargetDir: appPath,
 		Depth:     1,
 	})
+}
+
+// pullSource updates a cloned repository. The panel's docker-compose.yml and .env may replace files
+// of the same name in the repository, which would make git refuse to pull. They are put back to the
+// committed version for the pull; afterwards the caller writes them again. If the pull fails, the
+// panel's versions are restored, because the running app still needs them.
+func pullSource(appPath, branch string) error {
+	generated := make(map[string][]byte)
+	restore := func() error {
+		for name, content := range generated {
+			path := filepath.Join(appPath, name)
+			_ = os.Remove(path) // a new file gets the strict mode, not the one from the repository
+			if err := os.WriteFile(path, content, 0600); err != nil {
+				return fmt.Errorf("failed to restore %s: %w", name, err)
+			}
+		}
+		return nil
+	}
+
+	for _, name := range []string{"docker-compose.yml", ".env"} {
+		if _, err := files.ExecGit(appPath, "ls-files", "--error-unmatch", "--", name); err != nil {
+			continue // not part of the repository
+		}
+		content, err := os.ReadFile(filepath.Join(appPath, name))
+		if err != nil {
+			return errors.Join(fmt.Errorf("failed to read %s: %w", name, err), restore())
+		}
+		generated[name] = content
+		if _, err := files.ExecGit(appPath, "checkout", "HEAD", "--", name); err != nil {
+			return errors.Join(fmt.Errorf("failed to reset %s: %w", name, err), restore())
+		}
+	}
+
+	if result := files.GitPull(files.GitOperation{Path: appPath, Branch: branch}); !result.Success {
+		return errors.Join(fmt.Errorf("git pull failed: %s", result.Error), restore())
+	}
+	return nil
 }
 
 // executeSteps runs a series of step definitions on the host or inside a container service
@@ -220,10 +260,19 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 	// 2. Write docker-compose.yml/.env and bring the stack up
 	action := "up -d --build"
 	if update {
-		composeCmd := GetComposeCmd()
-		action = fmt.Sprintf("down && %s pull && %s up -d --build", composeCmd, composeCmd)
+		// Recreate the containers in place. After a "down", compose would no longer find their
+		// unnamed volumes, and apps that keep data in those would start empty.
+		action = fmt.Sprintf("pull && %s up -d --build --force-recreate", GetComposeCmd())
 	}
-	if err := syncComposeStack(appPath, composeContent, vars, action); err != nil {
+	if err := writeComposeStack(appPath, composeContent, vars); err != nil {
+		return nil, err
+	}
+	if !update {
+		// Only before the containers start: their data folders may be inside the app's folder, and
+		// a database stops working when its files change owner.
+		setAppOwnership(appPath)
+	}
+	if err := runCompose(appPath, action); err != nil {
 		return nil, fmt.Errorf("failed to start compose stack: %w", err)
 	}
 

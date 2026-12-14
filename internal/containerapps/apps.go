@@ -359,7 +359,9 @@ func UpdateApplicationManifest(c *gin.Context) {
 		}
 		response["output"] = output
 	}
-	_ = ConfigureAppWebserver(app)
+	if err := ConfigureAppWebserver(app); err != nil {
+		response["warning"] = err.Error()
+	}
 	app.UpdatedAt = time.Now()
 	repository.GetDB().Save(app)
 
@@ -493,7 +495,12 @@ func RepublishApplicationWebConfig(c *gin.Context) {
 		return
 	}
 
-	if err := ConfigureAppWebserver(app); err != nil {
+	err := ConfigureAppWebserver(app)
+	if webservers.IsCaddyUnavailable(err) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to republish web server configuration",
 			"details": err.Error(),
