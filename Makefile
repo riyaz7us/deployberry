@@ -15,7 +15,7 @@ backend:
 containerapps:
 	cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags containerapps_only -trimpath -ldflags="-s -w" -buildvcs=false -o ../bin/containerapps-linux-amd64 .
 
-# Prepares this machine for development (once): app user, environment file, manifests
+# Prepares this machine for development (once): app user, environment file, app templates
 dev-setup:
 	bash scripts/dev-setup.sh
 

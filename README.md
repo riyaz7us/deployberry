@@ -2,19 +2,21 @@
 
 <img src="ui/public/newlogo.svg" alt="DeployBerry Logo" width="240" />
 
-DeployBerry™ is an easy-to-use control panel designed to help you host and manage websites, databases, and apps on your server without needing complex shell scripting. Whether you are running a simple **WordPress blog**, an **Odoo business suite**, or running custom container apps, DeployBerry handles the server setup (Nginx, Caddy, databases, cron jobs, and processes) automatically using straightforward configurations.
+DeployBerry™ is an easy-to-use control panel for running apps on your server as Docker containers. Pick an app from the registry or bring your own image or compose file, and DeployBerry starts it, puts it behind Caddy with HTTPS on your domain, and lets you manage it from the browser.
 
 <img src="ui/public/screenshot.png" alt="DeployBerry Dashboard Screenshot" />
+
+> **Native apps:** Running apps directly on the host (language runtimes, system databases, process managers) is no longer developed. The last version with that support is kept on the [`legacy/native`](https://github.com/riyaz7us/deployberry/tree/legacy/native) branch and the `v1-native-final` tag, and receives critical fixes only.
 
 ---
 
 ## 🎯 Features
 
-- **No Dev Skills Required**: Launch database servers, PHP configurations, and web proxies from an intuitive web dashboard.
-- **Unified & Pluggable**: Run as a complete server panel or compile it as a standalone container controller.
-- **Easy Configuration**: Edit application configuration files (like `.env` or settings files) directly in your browser.
-- **Dynamic Action Buttons**: Add custom controls (like clearing cache, importing databases) that show up directly as dashboard buttons.
-- **Container Deployments**: Deploy Podman compose templates or custom Docker images in seconds.
+- **Docker Apps**: Deploy templates from the registry, a custom image, a compose file or a Git repository.
+- **Automatic HTTPS**: Each app's domain is proxied through Caddy, which obtains certificates for you.
+- **Unified & Pluggable**: Run as a complete server panel or compile it as a standalone container controller without UI.
+- **Dynamic Action Buttons**: Commands defined in an app's template (like clearing cache) show up as dashboard buttons.
+- **File Manager and Firewall**: Browse and edit server files and manage firewall rules from the dashboard.
 
 ---
 
@@ -66,9 +68,10 @@ Access your panel at `http://your-server-ip:7717`.
 > 💡 **Cloud Providers & Orchestrator Mode:** If you are integrating DeployBerry into a managed hosting environment or cloud orchestration platform, refer to the [developer.md](developer.md#%EF%B8%8F-orchestrator-mode-agent-auto-registration) documentation for cloud-init and first-boot agent auto-registration instructions.
 
 ### Hosting Applications & Websites
-1. Head over to the **Registry** page to pick from pre-packaged templates (WordPress, Node, static sites).
-2. Enter your custom domain name, select your database engine, specify environment details, and click **Install**.
-3. Manage domain routes, databases, reverse proxy configurations (Nginx/Caddy), PM2 processes, and logs from the **Applications** dashboard.
+1. Install Caddy from the **Caddy Manager** page (or run `sudo deployberry install-caddy`). Docker is installed automatically with the first app.
+2. Open the **App Registry** page and pick a template, or deploy a custom image, compose file or Git repository.
+3. Enter your domain and the app's settings, and click **Install**.
+4. Start, stop, update and read the logs of your apps from the **Applications** page.
 
 ---
 
@@ -82,28 +85,27 @@ If you want to manually build DeployBerry from source, configure modular build t
 ## 📋 Implementation Roadmap
 
 ### **Phase 1: Core System (COMPLETED)**
-- [x] Manifest-driven generic server panel and application installer.
-- [x] Web-based configuration file editor.
-- [x] Podman Compose and custom container orchestration.
+- [x] Docker Compose app templates and custom container deployments.
+- [x] Caddy reverse proxy with automatic HTTPS.
+- [x] Web-based file manager and firewall.
 - [x] Standalone compilation mode (`-tags containerapps_only`).
 
-### **Phase 2: Service Enhancements (IN PROGRESS)**
-- [ ] Automated background backup scheduling and retention quotas.
-- [ ] Log buffering, rotation, and real-time console streaming.
-- [ ] Cron manager scheduling controls and system log visualizer.
-- [ ] Active service monitors for system metrics.
+### **Phase 2: Docker Enhancements (IN PROGRESS)**
+- [ ] Docker Engine API client for container status, stats, events and live logs.
+- [ ] Scheduled backups of app volumes and databases, with retention.
+- [ ] Templates for security, backup and observability tools (CrowdSec, restic, Uptime Kuma, Netdata).
 
 ---
 
 ## 🤝 Contributing
 
-We welcome additions of new application manifests and panel feature expansions:
+We welcome new app templates and panel improvements:
 1. Fork this repository.
-2. Define template manifests in the [deployberry-manifests](https://github.com/riyaz7us/deployberry-manifests) repository.
+2. Add container app templates to the `containerapps` folder of the [deployberry-manifests](https://github.com/riyaz7us/deployberry-manifests) repository.
 3. Submit a pull request.
 
 ---
 
 ## 🏆 Goal
 
-Our mission is to create a panel that is **generic by design**. We strive to move all custom software logic out of the Go code and into configuration manifests. This ensures that any user—from business owners to system administrators—can deploy and manage any service configuration without code updates. 🚀
+DeployBerry aims to stay **small and easy to maintain**. Apps run in containers, so their runtimes and dependencies come with their images and the panel needs no per-distribution install scripts. New apps are added as templates, without code changes. 🚀

@@ -8,8 +8,8 @@ This document outlines the architecture, layout, and API endpoints implemented i
 
 The codebase is organized as a Go workspace (`go.work`) with decoupled modules:
 
-1.  **`shared`**: Core shared utilities (database setup, shell commands, file utilities, and the Nginx/Caddy web server config orchestrators).
-2.  **`containerapps`**: Podman Compose orchestration module. Completely decoupled from the panel frontend logic.
+1.  **`shared`**: Core shared utilities (panel database, shell commands, file utilities, firewall, and the Caddy installer and site configs).
+2.  **`containerapps`**: Docker Compose orchestration module. Completely decoupled from the panel frontend logic.
 3.  **`deployberry`**: The primary compilation module. Includes the modular route registration engine (`mod_core.go` and `mod_containerapps.go`) supporting conditional compiling.
 4.  **`ui`**: Responsive frontend built in Nuxt.js.
 
@@ -20,7 +20,7 @@ The codebase is organized as a Go workspace (`go.work`) with decoupled modules:
 DeployBerry supports conditional compilation via Go workspace build tags:
 
 ### 1. Build Complete Unified Panel
-Compiles the core engine, standard dashboard modules (cron, PM2, DB interfaces), UI assets, and containerapps registry:
+Compiles the core engine, dashboard modules (applications, file manager, firewall, Caddy), UI assets, and containerapps registry:
 ```bash
 # Option 1: Run via Makefile
 make backend
@@ -30,7 +30,7 @@ cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldfl
 ```
 
 ### 2. Build Standalone ContainerApps Daemon
-Compiles only the containerapps routes and basic daemon, pruning all standard dashboard modules (database accounts, crons, files, process monitors, and web UI serving assets):
+Compiles only the containerapps routes and basic daemon, pruning the dashboard modules (applications, file manager, firewall, Caddy and the web UI):
 ```bash
 # Option 1: Run via Makefile
 make containerapps
@@ -42,13 +42,13 @@ cd deployberry && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags container
 The daemon has no UI, but its API needs a login like the full panel: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
 
 ### 3. Running in Development
-Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`. Prepare the machine once:
+Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`, and Docker with the Compose plugin to run apps. Prepare the machine once:
 ```bash
 make dev-setup
 ```
 This runs `scripts/dev-setup.sh`, which creates the `panel_apps` user that apps run as, writes `/etc/deployberry/env.sh` and clones `deployberry-manifests` if it is missing. It does not install the panel itself. Running it again is safe.
 
-With `ENV=dev`, the panel keeps its data in `.dev/` and reads app manifests from `deployberry-manifests/` instead of GitHub. The Makefile sets it for you.
+With `ENV=dev`, the panel keeps its data in `.dev/` and reads app templates from `deployberry-manifests/containerapps/` instead of GitHub. The Makefile sets it for you.
 
 To run the server without compiling to a binary:
 
@@ -107,12 +107,18 @@ Verifies authorization session validity.
 
 ---
 
-### 🌐 Webserver Configurations
+### 🌐 Caddy and Site Configurations
 
-These endpoints manage Nginx, Caddy, and unified web configuration database records.
+Caddy is the only web server. It is installed from its official package repository by Go code in `shared/webservers/install.go`; there are no YAML system manifests.
+
+#### `POST /api/caddy/install`, `/start`, `/stop`, `/restart`, `/reload`, `/uninstall`
+Installs or controls Caddy. The response lists each step with its output (`steps`).
+
+#### `GET /api/caddy/status`
+Reports whether Caddy is installed and running, and its version.
 
 #### `GET /api/webconfigs`
-Lists all generated web configs stored in the database.
+Lists all site configs stored in the database.
 - **Response**:
   ```json
   {
@@ -121,11 +127,10 @@ Lists all generated web configs stored in the database.
       {
         "domain": "example.com",
         "root_path": "/var/www/html/example.com",
-        "php_version": "8.2",
-        "reverse_proxy_url": "",
+        "reverse_proxy_url": "http://127.0.0.1:9000",
         "enable_gzip": true,
         "enable_cache": true,
-        "webserver": "nginx",
+        "webserver": "caddy",
         "ssl": false,
         "created_at": "2026-07-03T16:31:41Z",
         "updated_at": "2026-07-03T16:31:41Z"
@@ -135,34 +140,29 @@ Lists all generated web configs stored in the database.
   ```
 
 #### `POST /api/webconfigs`
-Creates a new webserver configuration (generating both Nginx and Caddy config files and saving details to DB).
+Creates a Caddy site, saves it to the database and deploys it to `/etc/caddy/sites/` when Caddy is installed. The domain must be a valid host name; the path and proxy URL may not contain spaces, braces or `#`.
 - **Request Body**:
   ```json
   {
     "domain": "example.com",
     "root_path": "/var/www/html",
-    "php_version": "8.2",
-    "reverse_proxy_url": "",
+    "reverse_proxy_url": "http://127.0.0.1:9000",
     "enable_gzip": true,
     "enable_cache": false
   }
   ```
 
-#### `POST /api/webconfigs/:domain/deploy`
-Force deploys an existing configuration to the active system folders.
-- **Query Parameter**: `?server=nginx|caddy|both` (default is `both`)
-
-#### `POST /api/webconfigs/:domain/recreate`
-Cleans up and recreates configuration files, then redeploys.
+#### `POST /api/webconfigs/:domain/deploy` and `/recreate`
+Writes a stored configuration to Caddy again and reloads it.
 
 #### `DELETE /api/webconfigs/:domain`
-Removes configuration files from system paths and deletes GORM database records.
+Removes the site from Caddy and from the database.
 
 ---
 
 ### 📦 Applications Manager (Unified Lifecycle)
 
-These endpoints handle both native panel apps and containerized (Podman) apps uniformly.
+These endpoints manage installed container apps. Records of native apps left from an older installation are listed, but every action on them except deleting the record returns an error: they are managed by the `legacy/native` release.
 
 #### `GET /api/applications`
 Queries all installed applications.
@@ -180,8 +180,7 @@ Queries all installed applications.
         "title": "my-app",
         "display_name": "My App",
         "version": "1.0",
-        "runtime": "podman",
-        "database": "",
+        "runtime": "docker",
         "status": "running"
       }
     ]
@@ -192,10 +191,10 @@ Queries all installed applications.
 Retrieves application details, configuration properties, and its manifest-defined commands.
 
 #### `GET /api/applications/:id/status`
-Checks runtime execution status, resources (CPU/memory), and process metrics.
+Returns the application's recorded status.
 
 #### `POST /api/applications/:id/start`
-Starts the application (PM2 process or Podman stack).
+Starts the application's compose stack.
 
 #### `POST /api/applications/:id/stop`
 Stops the application.
@@ -204,10 +203,10 @@ Stops the application.
 Restarts the application.
 
 #### `POST /api/applications/:id/update`
-Runs update steps defined in the manifest.
+Fetches the latest template, rewrites the compose stack and runs the template's update steps.
 
 #### `POST /api/applications/:id/command`
-Runs a custom manifest command.
+Runs a command defined in the app's template inside its container.
 - **Request Body**:
   ```json
   {
@@ -219,53 +218,26 @@ Runs a custom manifest command.
   ```
 
 #### `GET /api/applications/:id/logs`
-Fetches standard outputs/errors of the running application.
+Fetches the compose stack's logs.
 - **Query Parameter**: `?lines=100`
 
 #### `GET /api/applications/:id/files`
-Lists editable configuration files configured by the manifest.
+Lists editable files. Container apps have none: their compose file and `.env` are rewritten on every update.
 
 #### `DELETE /api/applications/:id`
-Gracefully stops execution, cleans up databases/webservers, deletes folder content (optional), and drops DB records.
-
----
-
-### 📥 Application Installer (Registry)
-
-Declarative application installer for deploying applications on the host environment.
-
-#### `GET /api/registry`
-Lists applications available in the registry index.
-
-#### `GET /api/registry/:slug/requirements`
-Fetches the manifest for a registry package and determines compatible languages/databases.
-
-#### `POST /api/registry/:slug/install`
-Triggers manifest installation. Builds folders, configures local DB credentials, executes installation scripts, and deploys Nginx/Caddy proxy.
-- **Request Body**:
-  ```json
-  {
-    "appName": "test-wordpress",
-    "domain": "test.localhost",
-    "path": "/opt/deployberry/apps",
-    "deploymentMethod": "git",
-    "gitRepo": "https://github.com/WordPress/WordPress.git",
-    "databaseEngine": "mysql",
-    "vars": {}
-  }
-  ```
+Stops and removes the compose stack. Without `?keep_data=true` it also removes the app's volumes, files and Caddy site.
 
 ---
 
 ### 🐳 Container Apps Registry
 
-Manages declarations and installations for Podman containers.
+Manages templates and installations of Docker Compose apps.
 
 #### `GET /api/containerapps/registry`
 Lists container app templates in the registry.
 
 #### `GET /api/containerapps/registry/:slug/requirements`
-Checks requirements for container deployment and checks if Podman/Compose is installed.
+Returns the template's variables and checks whether Docker and its Compose plugin are installed.
 
 #### `POST /api/containerapps/registry/:slug/install`
 Deploys compose template or docker image, binds host ports, and deploys reverse proxy configs.
@@ -283,39 +255,32 @@ Deploys compose template or docker image, binds host ports, and deploys reverse 
 
 ---
 
-## 📜 App Manifest Schema & System Variables
+## 📜 Container App Templates & System Variables
 
-Application manifests are YAML files defined inside [deployberry-manifests](https://github.com/riyaz7us/deployberry-manifests) which describe runtime, package requirements, build/installation steps, and process configurations.
+Container app templates are YAML files in the `containerapps` folder of [deployberry-manifests](https://github.com/riyaz7us/deployberry-manifests). Each holds a compose template, the variables to ask for, and optional install, update and custom commands.
 
-The master reference for the manifest format and its keys is:
-- [manifest.schema.yaml](https://github.com/riyaz7us/deployberry-manifests/blob/master/manifest.schema.yaml)
+The reference for the template format and its keys is:
+- [container.schema.yaml](https://github.com/riyaz7us/deployberry-manifests/blob/master/container.schema.yaml)
 
 ### System Variables Reference
 
-During installation, updating, or running actions, several variables are automatically populated by DeployBerry and made available to step command scripts (via `{VARIABLE_NAME}` substitution):
+DeployBerry sets these variables, which templates use as `{VARIABLE_NAME}` in the compose template and in commands. Users cannot override them:
 
 | Variable | Description |
 |---|---|
-| `{APP_PATH}` | Absolute filesystem installation path of the application. |
-| `{APP_NAME}` | Unique lowercase slug/name of the application. |
-| `{DOMAIN}` | Primary domain configured for the application. |
-| `{APP_PORT}` | Local port override. Configured via Nginx/Caddy proxy and available to bind the app server. |
-| `{DB_HOST}` | Database server hostname (typically `localhost`). |
-| `{DB_NAME}` | Generated database name (if database is required). |
-| `{DB_USER}` | Generated database username (if database is required). |
-| `{DB_PASS}` | Generated database password (if database is required). |
-| `{DB_PORT}` | Database port. |
-| `{DEPLOYMENT_METHOD}` | The user-selected source deployment method (`git`, `upload`, `manual`). |
-| `{GIT_REPO}` | Source Git URL (populated when using `git` deployment method). |
-| `{GIT_BRANCH}` | Configured Git branch to checkout (populated when using `git` deployment method). |
-| `{MANUAL_PATH}` | Direct local path target (populated when using `manual` deployment method). |
-| `{ARGS}` | Dynamic user-supplied arguments (available when executing manifest commands). |
+| `{APP_PATH}` | Absolute path of the app's folder, which holds `docker-compose.yml` and `.env`. |
+| `{APP_NAME}` | Name of the application. |
+| `{DOMAIN}` | Domain configured for the application, if any. |
+| `{HOST_PORT}` / `{APP_PORT}` | Host port bound to the app's container; Caddy proxies the domain to it. |
+| `{DEPLOYMENT_METHOD}` | Source deployment method chosen at install. |
+| `{GIT_REPO}` | Source Git URL (with the `git` deployment method). |
+| `{GIT_BRANCH}` | Git branch to check out (with the `git` deployment method). |
 
-### Brief Instruction for Writing Manifests
+### Brief Instruction for Writing Templates
 
-1. **Use matching file names**: Place your manifest in the registry directory [deployberry-manifests](https://github.com/riyaz7us/deployberry-manifests) named as `<slug>.manifest.yaml` where `<slug>` matches the `name` field in the manifest.
-2. **Register the Manifest**: Append a corresponding JSON object with matching `slug` to [index.json](https://github.com/riyaz7us/deployberry-manifests/blob/master/index.json).
-3. **Configure Custom Ports**: For proxy applications (e.g. Node, Python), include the `APP_PORT` key in variables. This permits user-configurable routing, which overrides the webserver proxy configuration and provides `{APP_PORT}` to your startup process scripts.
+1. **Use matching file names**: Place the template in `containerapps/` named `<slug>.manifest.yaml`, where `<slug>` matches its `name` field.
+2. **Register the template**: Append an entry with the same `slug` to `containerapps/index.json`.
+3. **Publish one port**: Map the app's web port to `{HOST_PORT}` in the compose template, so Caddy can proxy the domain to it.
 
 ---
 
@@ -395,7 +360,7 @@ When `deployberry register-agent` executes, DeployBerry sends a `POST` request t
 
 ### 🔐 Authenticating Requests as an Orchestrator
 
-Once registered, the Orchestrator executes control actions (creating apps, querying metrics, managing databases) by passing the stored `agent_token` in standard HTTP headers:
+Once registered, the Orchestrator executes control actions (creating apps, querying metrics, managing files) by passing the stored `agent_token` in standard HTTP headers:
 
 ```http
 GET /api/applications HTTP/1.1
