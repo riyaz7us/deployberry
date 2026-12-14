@@ -4,193 +4,118 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"shared/globals"
 	"shared/repository"
 	"shared/shell"
-	"shared/system/installer"
-	"shared/system/manifest"
 
 	"github.com/gin-gonic/gin"
 )
 
-// WebConfig holds all the necessary parameters for generating
-// web server configuration files for a domain.
+// WebConfig holds the parameters for a domain's Caddy site.
 type WebConfig struct {
-	Domain          string `json:"domain"` // e.g., "example.com"
-	RootPath        string `json:"root_path"` // The public root directory, e.g., "/var/www/html/example.com"
-	PHPVersion      string `json:"php_version"` // PHP version for FPM, e.g., "8.2". If empty, PHP is disabled.
-	ReverseProxyURL string `json:"reverse_proxy_url"` // URL for reverse proxy, e.g., "http://localhost:3000". If empty, disabled.
-	EnableGzip      bool   `json:"enable_gzip"`   // Flag to enable gzip compression.
-	EnableCache     bool   `json:"enable_cache"`  // Flag to enable basic caching.
+	Domain          string `json:"domain"`            // e.g. "example.com"
+	RootPath        string `json:"root_path"`         // directory served as static files, e.g. "/var/www/html/example.com"
+	ReverseProxyURL string `json:"reverse_proxy_url"` // e.g. "http://127.0.0.1:9000". If empty, only static files are served.
+	EnableGzip      bool   `json:"enable_gzip"`
+	EnableCache     bool   `json:"enable_cache"`
 }
 
-// CreateWebConfigs creates both Nginx and Caddy configuration files for the given configuration.
-// It acts as an orchestrator, calling the specific generator for each web server.
-// Now saves to local storage first, then deploys to available servers.
+// CreateWebConfigs saves the site and deploys it to Caddy when Caddy is installed.
 func CreateWebConfigs(cfg WebConfig) error {
-	// Create nginx config (this saves to local storage and deploys if available)
-	if err := CreateNginxConfig(cfg); err != nil {
+	if err := SaveWebConfig(cfg); err != nil {
 		return err
 	}
-
-	// Create caddy config (this deploys if available, storage already handled by nginx)
-	if err := CreateCaddyConfig(cfg); err != nil {
-		return err
+	if IsCaddyAvailable() {
+		return DeployCaddyConfig(cfg)
 	}
-
 	return nil
 }
 
-// DeleteWebConfigInternal drops all web server configurations natively without gin.Context
+// DeleteWebConfigInternal removes a domain's stored and deployed configuration and reloads Caddy.
 func DeleteWebConfigInternal(domain string) {
-	// Remove from database
-	db := repository.GetDB()
-	db.Where("domain = ?", domain).Delete(&repository.WebConfig{})
-
-	// Remove local files
-	os.Remove(fmt.Sprintf("%s/nginx_%s", globals.WEBCONFIGS_DIR, domain))
+	repository.GetDB().Where("domain = ?", domain).Delete(&repository.WebConfig{})
 	os.Remove(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, domain))
-
-	// Remove deployed Nginx files and reload if available
-	os.Remove(fmt.Sprintf("%s/%s", NGINX_CONF_DIR, domain))
-	os.Remove(fmt.Sprintf("%s/%s", NGINX_ENABLED_DIR, domain))
-
-	// Remove deployed Caddy files and reload if available
 	os.Remove(fmt.Sprintf("%s/%s", CADDY_CONF_DIR, domain))
-
-	// Reload webservers if they were managing this domain (best effort)
-	if shell.IsServiceActive("nginx") {
-		shell.ExecuteCommand("nginx -s reload")
-	}
-	if shell.IsServiceActive("caddy") {
-		shell.ExecuteCommand("caddy reload --config /etc/caddy/Caddyfile")
-	}
+	reloadCaddy()
 }
 
-// SaveWebConfig saves configuration to local storage files and DB
+// SaveWebConfig stores the configuration in the database and in the local config directory.
 func SaveWebConfig(cfg WebConfig) error {
-	// Create webconfigs directory
-	os.MkdirAll(globals.WEBCONFIGS_DIR, 0755)
-
-	// Generate both nginx and caddy configs
-	nginxConfig, err := GenerateNginxConfig(cfg)
-	if err != nil {
+	if err := os.MkdirAll(globals.WEBCONFIGS_DIR, 0755); err != nil {
 		return err
 	}
-
 	caddyConfig, err := GenerateCaddyConfig(cfg)
 	if err != nil {
 		return err
 	}
 
-	// Save webconfig to database
 	db := repository.GetDB()
-	webConfig := repository.WebConfig{
-		Domain:          cfg.Domain,
-		RootPath:        cfg.RootPath,
-		PHPVersion:      cfg.PHPVersion,
-		ReverseProxyURL: cfg.ReverseProxyURL,
-		EnableGzip:      cfg.EnableGzip,
-		EnableCache:     cfg.EnableCache,
+	var record repository.WebConfig
+	db.Where("domain = ?", cfg.Domain).FirstOrInit(&record)
+	record.Domain = cfg.Domain
+	record.RootPath = cfg.RootPath
+	record.ReverseProxyURL = cfg.ReverseProxyURL
+	record.EnableGzip = cfg.EnableGzip
+	record.EnableCache = cfg.EnableCache
+	record.WebServer = "caddy"
+	if err := db.Save(&record).Error; err != nil {
+		return err
 	}
-	db.Save(&webConfig)
 
-	// Save individual config files
-	os.WriteFile(fmt.Sprintf("%s/nginx_%s", globals.WEBCONFIGS_DIR, cfg.Domain), []byte(nginxConfig), 0644)
-	os.WriteFile(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, cfg.Domain), []byte(caddyConfig), 0644)
+	return os.WriteFile(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, cfg.Domain), []byte(caddyConfig), 0644)
+}
 
-	return nil
+func reloadCaddy() {
+	if shell.IsServiceActive("caddy") {
+		_ = runStep("Reload Caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
+	}
+}
+
+func fromRecord(r repository.WebConfig) WebConfig {
+	return WebConfig{
+		Domain:          r.Domain,
+		RootPath:        r.RootPath,
+		ReverseProxyURL: r.ReverseProxyURL,
+		EnableGzip:      r.EnableGzip,
+		EnableCache:     r.EnableCache,
+	}
 }
 
 // --- Gin Handlers ---
 
-// InstallWebserverInternal runs the installation without a gin context
-func InstallWebserverInternal(serverName string) ([]installer.SystemStepResult, error) {
-	m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", serverName), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	runner := installer.NewRunner()
-	steps, err := runner.RunAction(m, "install")
-	if err != nil {
-		return steps, err
-	}
-
-	db := repository.GetDB()
-	dbRecord := repository.WebServer{
-		Type: serverName,
-	}
-	_ = db.Where("type = ?", serverName).FirstOrCreate(&dbRecord).Error
-	dbRecord.Name = serverName
-	dbRecord.Version = "installed"
-	dbRecord.Status = "installed"
-	dbRecord.Active = true
-	dbRecord.Port = 80
-	dbRecord.SSLPort = 443
-	if serverName == "nginx" {
-		dbRecord.ConfigDir = "/etc/nginx"
-	} else if serverName == "caddy" {
-		dbRecord.ConfigDir = "/etc/caddy"
-	}
-	db.Save(&dbRecord)
-
-	return steps, nil
-}
-
-func InstallWebserver(c *gin.Context, serverName string) {
-	steps, err := InstallWebserverInternal(serverName)
+func InstallCaddyHandler(c *gin.Context) {
+	steps, err := InstallCaddy()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
 		return
 	}
-
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("%s installed", serverName), "steps": steps})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Caddy installed", "steps": steps})
 }
 
-func ActionWebserver(c *gin.Context, serverName string, action string) {
-	m, err := manifest.LoadAndRender(fmt.Sprintf("%s.yaml", serverName), nil)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
-		return
+func CaddyActionHandler(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		steps, err := CaddyAction(action)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Caddy %s successful", action), "steps": steps})
 	}
-
-	runner := installer.NewRunner()
-	steps, err := runner.RunAction(m, action)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
-		return
-	}
-
-	db := repository.GetDB()
-	if action == "uninstall" {
-		db.Where("type = ?", serverName).Delete(&repository.WebServer{})
-	} else if action == "activate" || action == "start" || action == "restart" || action == "reload" {
-		db.Model(&repository.WebServer{}).Where("type = ?", serverName).Update("active", true)
-	} else if action == "deactivate" || action == "stop" {
-		db.Model(&repository.WebServer{}).Where("type = ?", serverName).Update("active", false)
-	}
-
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("%s %s successful", serverName, action), "steps": steps})
 }
 
 func WebConfigList(c *gin.Context) {
-	db := repository.GetDB()
 	var webConfigs []repository.WebConfig
-	err := db.Find(&webConfigs).Error
-	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+	if err := repository.GetDB().Find(&webConfigs).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	var configList []map[string]interface{}
+	configList := make([]gin.H, 0, len(webConfigs))
 	for _, config := range webConfigs {
-		configMap := map[string]interface{}{
+		configList = append(configList, gin.H{
 			"domain":            config.Domain,
 			"root_path":         config.RootPath,
-			"php_version":       config.PHPVersion,
 			"reverse_proxy_url": config.ReverseProxyURL,
 			"enable_gzip":       config.EnableGzip,
 			"enable_cache":      config.EnableCache,
@@ -198,126 +123,33 @@ func WebConfigList(c *gin.Context) {
 			"ssl":               config.SSL,
 			"created_at":        config.CreatedAt,
 			"updated_at":        config.UpdatedAt,
-		}
-		configList = append(configList, configMap)
+		})
 	}
-
-	c.JSON(200, gin.H{"success": true, "configs": configList})
+	c.JSON(http.StatusOK, gin.H{"success": true, "configs": configList})
 }
 
+// WebConfigDeploy writes a stored configuration to Caddy again.
+// The recreate route does the same: Caddy's file is always rewritten whole.
 func WebConfigDeploy(c *gin.Context) {
-	domain := c.Param("domain")
-	server := c.DefaultQuery("server", "both")
-
-	db := repository.GetDB()
-	var webConfig repository.WebConfig
-	err := db.Where("domain = ?", domain).First(&webConfig).Error
-	if err != nil {
-		c.JSON(404, gin.H{"error": "Configuration not found"})
+	var record repository.WebConfig
+	if err := repository.GetDB().Where("domain = ?", c.Param("domain")).First(&record).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Configuration not found"})
 		return
 	}
-
-	webCfg := WebConfig{
-		Domain:          webConfig.Domain,
-		RootPath:        webConfig.RootPath,
-		PHPVersion:      webConfig.PHPVersion,
-		ReverseProxyURL: webConfig.ReverseProxyURL,
-		EnableGzip:      webConfig.EnableGzip,
-		EnableCache:     webConfig.EnableCache,
-	}
-
-	var errors []string
-
-	if server == "nginx" || server == "both" {
-		if IsNginxAvailable() {
-			if err := DeployNginxConfig(webCfg); err != nil {
-				errors = append(errors, fmt.Sprintf("nginx: %v", err))
-			}
-		} else {
-			errors = append(errors, "nginx: not available")
-		}
-	}
-
-	if server == "caddy" || server == "both" {
-		if IsCaddyAvailable() {
-			if err := DeployCaddyConfig(webCfg); err != nil {
-				errors = append(errors, fmt.Sprintf("caddy: %v", err))
-			}
-		} else {
-			errors = append(errors, "caddy: not available")
-		}
-	}
-
-	if len(errors) > 0 {
-		c.JSON(500, gin.H{"error": "Deployment failed", "details": strings.Join(errors, ", ")})
+	if !IsCaddyAvailable() {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deployment failed", "details": "caddy: not installed"})
 		return
 	}
-
-	c.JSON(200, gin.H{"success": true, "message": "Configuration deployed successfully"})
-}
-
-func WebConfigRecreate(c *gin.Context) {
-	domain := c.Param("domain")
-	server := c.DefaultQuery("server", "both")
-
-	db := repository.GetDB()
-	var webConfig repository.WebConfig
-	err := db.Where("domain = ?", domain).First(&webConfig).Error
-	if err != nil {
-		c.JSON(404, gin.H{"error": "Configuration not found"})
+	if err := DeployCaddyConfig(fromRecord(record)); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deployment failed", "details": err.Error()})
 		return
 	}
-
-	webCfg := WebConfig{
-		Domain:          webConfig.Domain,
-		RootPath:        webConfig.RootPath,
-		PHPVersion:      webConfig.PHPVersion,
-		ReverseProxyURL: webConfig.ReverseProxyURL,
-		EnableGzip:      webConfig.EnableGzip,
-		EnableCache:     webConfig.EnableCache,
-	}
-
-	var errors []string
-
-	if server == "nginx" || server == "both" {
-		os.Remove(fmt.Sprintf("%s/%s", NGINX_CONF_DIR, domain))
-		os.Remove(fmt.Sprintf("%s/%s", NGINX_ENABLED_DIR, domain))
-
-		if IsNginxAvailable() {
-			if err := DeployNginxConfig(webCfg); err != nil {
-				errors = append(errors, fmt.Sprintf("nginx: %v", err))
-			}
-		} else {
-			errors = append(errors, "nginx: not available")
-		}
-	}
-
-	if server == "caddy" || server == "both" {
-		os.Remove(fmt.Sprintf("%s/%s", CADDY_CONF_DIR, domain))
-
-		if IsCaddyAvailable() {
-			if err := DeployCaddyConfig(webCfg); err != nil {
-				errors = append(errors, fmt.Sprintf("caddy: %v", err))
-			}
-		} else {
-			errors = append(errors, "caddy: not available")
-		}
-	}
-
-	if len(errors) > 0 {
-		c.JSON(500, gin.H{"error": "Recreation failed", "details": strings.Join(errors, ", ")})
-		return
-	}
-
-	c.JSON(200, gin.H{"success": true, "message": "Configuration recreated successfully"})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deployed successfully"})
 }
 
 func WebConfigDelete(c *gin.Context) {
-	domain := c.Param("domain")
-
-	DeleteWebConfigInternal(domain)
-
-	c.JSON(200, gin.H{"success": true, "message": "Configuration deleted"})
+	DeleteWebConfigInternal(c.Param("domain"))
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deleted"})
 }
 
 func WebConfigCreate(c *gin.Context) {
@@ -326,21 +158,16 @@ func WebConfigCreate(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-
 	if cfg.Domain == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Domain is required"})
 		return
 	}
-
 	if cfg.RootPath == "" {
-		cfg.RootPath = "/var/www/html" // Default fallback if not specified
+		cfg.RootPath = "/var/www/html"
 	}
-
 	if err := CreateWebConfigs(cfg); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration created successfully"})
 }
-

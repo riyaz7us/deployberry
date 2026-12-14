@@ -6,11 +6,17 @@
 
         <h1 class="text-xl mt-4 font-light">Quick Install</h1>
         <div class="grid gap-3 items-start grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
-          <nuxt-link v-for="(l, li) in favourites" :key="li"
+          <nuxt-link v-for="app in favourites" :key="app.slug"
             class="p-4 h-fit card card-bordered bg-base-200 hover:bg-base-300 transition-colors"
-            :to="'/registry/' + l.slug">
+            :to="'/containerapps/' + app.slug">
             <span class="text-lg flex items-center">
-              <Icon size="40" :name="l.icon" />&emsp;{{ l.name }}
+              <Icon size="40" :name="app.icon || 'mdi:package-variant'" />&emsp;{{ app.name }}
+            </span>
+          </nuxt-link>
+          <nuxt-link class="p-4 h-fit card card-bordered bg-base-200 hover:bg-base-300 transition-colors"
+            to="/containerapps">
+            <span class="text-lg flex items-center">
+              <Icon size="40" name="mdi:docker" />&emsp;All container apps
             </span>
           </nuxt-link>
         </div>
@@ -109,60 +115,30 @@ const links = [
   {
     subheader: "Web Server Management",
     children: [
-      { name: "Nginx Manager", url: "/nginxmanager", icon: "skill-icons:nginx" },
       { name: "Caddy Manager", url: "/caddymanager", icon: "mdi:web-plus" },
+      { name: "Firewall", url: "/firewall", icon: "mdi:wall-fire" },
     ],
   },
   {
-    subheader: "Apps, Files, and Processes",
+    subheader: "Apps and Files",
     children: [
       { name: "Applications", url: "/applications", icon: "mdi:package-variant" },
       { name: "File Manager", url: "/filemanager", icon: "fluent:folder-open-vertical-24-filled" },
-      { name: "Process Manager", url: "/oxmgr", icon: "fluent:server-play-20-filled" },
-    ],
-  },
-  {
-    subheader: "Programming Tools",
-    children: [
-      { name: "Languages", url: "/languages", icon: "mdi:code-block-braces" },
-      { name: "Databases", url: "/databases", icon: "mdi:database" },
     ],
   },
 ];
 
-const favourites = [
-  {
-    slug: "ghost",
-    name: "Ghost",
-    icon: "jam:ghost-org",
-    description: "Professional open-source publishing platform",
-  },
-  {
-    slug: "umami",
-    name: "Umami Analytics",
-    icon: "simple-icons:umami",
-    description: "Privacy-focused open-source web analytics",
-  },
-  {
-    slug: "laravel",
-    name: "Laravel",
-    icon: "mdi:laravel",
-    description: "PHP web application framework",
-  },
-  {
-    slug: "wordpress",
-    name: "WordPress",
-    icon: "mdi:wordpress",
-    description: "Open-source CMS powering 40% of the web",
-  },
-  {
-    slug: "erpnext",
-    name: "ERP Next",
-    icon: "simple-icons:erpnext",
-    description: "Powerful Open Source ERP Solution",
-    tags: ["erp", "python"],
-  },
-];
+// The first entries of the container registry, so the dashboard never links to an app that does not exist
+const favourites = ref([]);
+
+const loadFavourites = async () => {
+  try {
+    const res = await useNuxtApp().$axiosApi.get("/containerapps/registry");
+    favourites.value = (res.data?.apps || []).slice(0, 5);
+  } catch (e) {
+    favourites.value = [];
+  }
+};
 
 const stats = ref({
   cpu: 0,
@@ -185,6 +161,7 @@ let cpuChart = null;
 let ramChart = null;
 
 onMounted(async () => {
+  loadFavourites();
   try {
     const { LineChart, Interpolation } = await import('chartist');
 

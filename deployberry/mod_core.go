@@ -10,15 +10,9 @@ import (
 	"strings"
 
 	"deployberry/core/applications"
-	"deployberry/core/applications/appinstaller"
-	corecron "deployberry/core/cronmanager"
-	"deployberry/core/databases"
 	"deployberry/core/files"
 	"deployberry/core/firewall"
 	"deployberry/core/handlers"
-	"deployberry/core/languages"
-	"deployberry/core/processes"
-	"shared/cronmanager"
 	"shared/webservers"
 	"ui"
 
@@ -26,23 +20,13 @@ import (
 )
 
 func init() {
-	initCallback = func() {
-		if err := cronmanager.LoadCrons(); err != nil {
-			log.Printf("Warning: Failed to load cron jobs: %v", err)
-		}
-	}
 	routeRegistries = append(routeRegistries, func(r *gin.Engine, api *gin.RouterGroup) {
 		// Protected core routes
 		api.GET("stats", handlers.CheckResourceUsage)
 		api.GET("/logged-in", handlers.LoggedIn)
-		corecron.RegisterRoutes(api)
 		files.RegisterRoutes(api)
-		processes.RegisterRoutes(api)
 		applications.RegisterRoutes(api)
 		webservers.RegisterRoutes(api)
-		languages.RegisterRoutes(api)
-		databases.RegisterRoutes(api)
-		appinstaller.RegisterRoutes(api)
 		firewall.RegisterRoutes(api)
 
 		// Static UI file server

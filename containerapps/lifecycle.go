@@ -63,11 +63,9 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 		return err // keep the record, so that the app can still be managed and deleted again
 	}
 
-	// 2. Drop Webserver configs if configured
+	// 2. Drop the web server config (this reloads Caddy)
 	if app.Domain != "" && !keepData {
 		webservers.DeleteWebConfigInternal(app.Domain)
-		shell.ExecuteCommand("systemctl reload nginx || true")
-		shell.ExecuteCommand("systemctl reload caddy || true")
 	}
 
 	// 3. Remove GORM records

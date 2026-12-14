@@ -17,7 +17,6 @@ import (
 )
 
 var routeRegistries []func(r *gin.Engine, api *gin.RouterGroup)
-var initCallback func()
 
 func main() {
 	// Tune GC percent threshold
@@ -35,7 +34,7 @@ func main() {
 		}
 		if command == "install-caddy" {
 			fmt.Println("Installing Caddy...")
-			if _, err := webservers.InstallWebserverInternal("caddy"); err != nil {
+			if _, err := webservers.InstallCaddy(); err != nil {
 				log.Fatalf("Failed to install caddy: %v", err)
 			}
 			fmt.Println("Caddy installed successfully.")
@@ -54,11 +53,6 @@ func main() {
 
 	if !globals.IsDevelopment() && os.Getuid() != 0 {
 		log.Fatal("This program must be run as root")
-	}
-
-	// Initialize compiled modules if any
-	if initCallback != nil {
-		initCallback()
 	}
 
 	r := gin.Default()

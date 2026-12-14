@@ -43,29 +43,6 @@ type Application struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-type Backup struct {
-	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name      string    `gorm:"not null" json:"name"`
-	Path      string    `gorm:"not null" json:"path"`
-	Type      string    `gorm:"not null" json:"type"`
-	Size      int64     `json:"size"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type DatabaseCredential struct {
-	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Host      string    `gorm:"not null" json:"host"`
-	Port      int       `gorm:"not null" json:"port"`
-	Database  string    `gorm:"not null" json:"database"`
-	Username  string    `gorm:"not null" json:"username"`
-	Password  string    `gorm:"not null" json:"password"`
-	Type      string    `gorm:"not null" json:"type"`
-	AppID     uint      `json:"app_id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
 type ContainerApp struct {
 	ID            uint        `gorm:"primaryKey;autoIncrement" json:"id"`
 	ApplicationID uint        `gorm:"uniqueIndex;not null" json:"application_id"`
@@ -75,16 +52,6 @@ type ContainerApp struct {
 	ContainerName string      `json:"container_name"` // Main service name/container slug
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
-}
-
-type Cron struct {
-	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name      string    `gorm:"not null" json:"name"`
-	Command   string    `gorm:"not null" json:"command"`
-	Schedule  string    `gorm:"not null" json:"schedule"`
-	Active    bool      `gorm:"default:true" json:"active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Config struct {
@@ -113,7 +80,6 @@ type WebConfig struct {
 	ID              uint      `gorm:"primaryKey;autoIncrement" json:"id"`
 	Domain          string    `gorm:"uniqueIndex;not null" json:"domain"`
 	RootPath        string    `gorm:"not null" json:"root_path"`
-	PHPVersion      string    `json:"php_version"`
 	ReverseProxyURL string    `json:"reverse_proxy_url"`
 	EnableGzip      bool      `gorm:"default:true" json:"enable_gzip"`
 	EnableCache     bool      `gorm:"default:true" json:"enable_cache"`
@@ -121,26 +87,6 @@ type WebConfig struct {
 	SSL             bool      `gorm:"default:false" json:"ssl"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
-}
-
-type Language struct {
-	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name      string    `gorm:"not null" json:"name"`
-	Version   string    `gorm:"not null" json:"version"`
-	Active    bool      `gorm:"default:true" json:"active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type DatabaseServer struct {
-	ID           uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Type         string    `gorm:"uniqueIndex;not null" json:"type"`
-	Version      string    `gorm:"not null" json:"version"`
-	Active       bool      `gorm:"default:true" json:"active"`
-	Port         int       `json:"port"`
-	RootPassword string    `json:"root_password"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // ensureDBDirectory ensures the database directory exists
@@ -199,13 +145,8 @@ func initDB() error {
 	err = db.AutoMigrate(
 		&User{},
 		&Application{},
-		&Backup{},
-		&DatabaseCredential{},
-		&Cron{},
 		&WebServer{},
 		&WebConfig{},
-		&Language{},
-		&DatabaseServer{},
 		&Config{},
 		&ContainerApp{},
 	)

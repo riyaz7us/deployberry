@@ -303,7 +303,6 @@ func InstallHandler(c *gin.Context) {
 		webCfg := webservers.WebConfig{
 			Domain:          req.Domain,
 			RootPath:        appPath,
-			PHPVersion:      "",
 			EnableGzip:      true,
 			EnableCache:     true,
 			ReverseProxyURL: fmt.Sprintf("http://127.0.0.1:%d", hostPort),

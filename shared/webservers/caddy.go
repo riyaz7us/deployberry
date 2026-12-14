@@ -3,13 +3,13 @@ package webservers
 import (
 	"bytes"
 	"fmt"
-	"html/template"
 	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
 	"shared/shell"
 	"strings"
+	"text/template"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,10 +20,6 @@ const caddyTemplate = `
 {{.Domain}} {
     root * {{.RootPath}}
     
-    {{if .PHPVersion}}
-    php_fastcgi unix//run/php/php{{.PHPVersion}}-fpm.sock
-    {{end}}
-
     {{if .ReverseProxyURL}}
     reverse_proxy {{.ReverseProxyURL}}
     {{end}}
@@ -35,16 +31,6 @@ const caddyTemplate = `
     file_server
 }
 `
-
-func CreateCaddyConfig(cfg WebConfig) error {
-	// Try to deploy to caddy if available
-	if IsCaddyAvailable() {
-		return DeployCaddyConfig(cfg)
-	}
-
-	// If caddy not available, configs are already saved by nginx handler
-	return nil
-}
 
 func GenerateCaddyConfig(cfg WebConfig) (string, error) {
 	tmpl, err := template.New("caddy").Parse(caddyTemplate)
@@ -86,11 +72,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 	}
 
 	// Reload Caddy to apply changes, but only if it's active
-	if shell.IsServiceActive("caddy") {
-		if err := exec.Command("caddy", "reload", "--config", "/etc/caddy/Caddyfile").Run(); err != nil {
-			fmt.Printf("warning: failed to reload caddy: %v\n", err)
-		}
-	}
+	reloadCaddy()
 
 	return nil
 }
