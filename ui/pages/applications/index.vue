@@ -22,10 +22,7 @@
 							class="px-3 py-2 bg-base-200 border border-base-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 flex-1 sm:flex-none"
 					>
 						<option value="">All Status</option>
-						<option value="installed">Installed</option>
-						<option value="running">Running</option>
-						<option value="stopped">Stopped</option>
-						<option value="updated">Updated</option>
+						<option v-for="status in appStatuses" :key="status" :value="status" class="capitalize">{{ status }}</option>
 					</select>
 					
 					<!-- Create Button -->
@@ -59,6 +56,7 @@
 						<div class="flex items-center gap-2">
 							<span 
 									:class="getStatusClass(app.status)"
+									:title="getStatusHelp(app.status)"
 									class="px-2 py-1 text-xs rounded-full capitalize"
 							>
 								{{ app.status || "Installed" }}
@@ -82,15 +80,15 @@
 						<button 
 								@click.stop="toggleAppStatus(app)"
 								:disabled="statusLoading === app.id"
-								:class="app.status === 'running' ? 'btn-warning' : 'btn-primary'"
+								:class="isAppActive(app.status) ? 'btn-warning' : 'btn-primary'"
 								class="px-3 py-1 text-xs rounded flex items-center gap-1 disabled:opacity-50"
 						>
 							<Icon 
-									:name="statusLoading === app.id ? 'mdi:loading' : (app.status === 'running' ? 'mdi:stop' : 'mdi:play')" 
+									:name="statusLoading === app.id ? 'mdi:loading' : (isAppActive(app.status) ? 'mdi:stop' : 'mdi:play')" 
 									:size="14" 
 									:class="statusLoading === app.id ? 'animate-spin' : ''" 
 							/>
-							{{ app.status === 'running' ? 'Stop' : 'Start' }}
+							{{ isAppActive(app.status) ? 'Stop' : 'Start' }}
 						</button>
 					</div>
 				</div>
@@ -190,8 +188,8 @@ const filteredApplications = computed(() => {
 })
 
 // Load applications
-const loadApplications = async () => {
-	loading.value = true
+const loadApplications = async (silent = false) => {
+	if (!silent) loading.value = true
 	try {
 		const response = await useNuxtApp().$axiosApi.get('/applications')
 		applications.value = response.data.data || []
@@ -215,7 +213,7 @@ const toggleAppStatus = async (app) => {
 	if (statusLoading.value) return
 
 	statusLoading.value = app.id
-	const action = app.status === 'running' ? 'stop' : 'start'
+	const action = isAppActive(app.status) ? 'stop' : 'start'
 
 	try {
 		const response = await useNuxtApp().$axiosApi.post(`/applications/${app.id}/${action}`)
@@ -224,12 +222,12 @@ const toggleAppStatus = async (app) => {
 			// Update local status
 			const index = applications.value.findIndex(a => a.id === app.id)
 			if (index !== -1) {
-				applications.value[index].status = action === 'start' ? 'running' : 'stopped'
+				applications.value[index].status = response.data.status
 			}
 			
 			snackbar.add({
 				type: "success",
-				text: `Application ${action}ed successfully`
+				text: action === 'start' ? 'Application started' : 'Application stopped'
 			})
 		} else {
 			throw new Error(response.data.message || `Failed to ${action} application`)
@@ -251,15 +249,16 @@ const getAppIcon = (app) => {
 	return app.icon || 'mdi:application-outline'
 }
 
-const getStatusClass = (status) => {
-	const statusClasses = {
-		'running': 'bg-green-500 text-white',
-		'stopped': 'bg-red-500 text-white',
-		'installed': 'bg-blue-500 text-white',
-		'updated': 'bg-yellow-500 text-white'
+// Keep the statuses up to date
+useLiveAppStatuses((statuses) => {
+	if (loading.value) return
+	const known = applications.value.every(app => statuses.has(app.id))
+	if (!known || statuses.size !== applications.value.length) {
+		loadApplications(true) // apps were installed or deleted
+		return
 	}
-	return statusClasses[status] || 'bg-gray-500 text-white'
-}
+	applications.value.forEach(app => { app.status = statuses.get(app.id) })
+})
 
 // Load on mount
 onMounted(() => {

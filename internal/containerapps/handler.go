@@ -84,6 +84,7 @@ func UpdateHandler(c *gin.Context) {
 	}
 
 	steps, err := UpdateContainerAppInternal(app)
+	refreshAfterAction(app)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
 		return

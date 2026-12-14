@@ -3,6 +3,7 @@ package containerapps
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -257,7 +258,7 @@ func InstallHandler(c *gin.Context) {
 		Version:      m.Version,
 		Database:     "",
 		DeployMethod: req.DeploymentMethod,
-		Status:       "installing",
+		Status:       StatusInstalling,
 		Language:     "docker",
 		Variables:    string(varsJSON),
 	}
@@ -278,8 +279,9 @@ func InstallHandler(c *gin.Context) {
 	}
 	vars := composeVars(app, containerApp, userVars)
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
+	statusChanges.notify() // a new app
 	if err := db.Create(containerApp).Error; err != nil {
-		db.Model(app).Update("status", "failed")
+		_ = storeStatus(app, StatusFailed)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save container metadata: %v", err)})
 		return
 	}
@@ -287,12 +289,15 @@ func InstallHandler(c *gin.Context) {
 	// 8. Execute Install Lifecycle Steps
 	steps, err := RunLifecycle(m, m.ComposeTemplate, vars, inspection.PrimaryService, false)
 	if err != nil {
-		db.Model(app).Update("status", "failed")
+		_ = storeStatus(app, StatusFailed)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
 		return
 	}
 
-	db.Model(app).Update("status", "running")
+	if err := RefreshStatus(app); err != nil {
+		log.Printf("[status] %s: %v", app.Title, err)
+		_ = storeStatus(app, StatusUnknown) // the watcher replaces it once docker can be reached
+	}
 	response := gin.H{"success": true, "message": "Installed successfully", "steps": steps}
 
 	// 9. Point the domain at the app. The app itself runs either way, so a problem here is a warning;

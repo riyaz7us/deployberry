@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"os"
 
 	"github.com/riyaz7us/deployberry/internal/cli"
@@ -21,6 +22,7 @@ func main() {
 	r, api := server.New()
 	native.Init() // legacy/native
 	containerapps.RegisterRoutes(api)
+	go containerapps.WatchStatus(context.Background())
 	core.RegisterRoutes(api)
 	native.RegisterRoutes(api) // legacy/native
 	ui.Serve(r)

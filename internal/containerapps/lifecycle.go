@@ -66,6 +66,7 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 	if err := db.Delete(app).Error; err != nil {
 		return fmt.Errorf("failed to remove application record from database: %w", err)
 	}
+	statusChanges.notify()
 
 	return nil
 }
