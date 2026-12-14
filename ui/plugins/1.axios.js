@@ -69,7 +69,8 @@ export default defineNuxtPlugin({
 
     // Receives server-sent events until close() is called. A lost connection, as when the panel
     // restarts, is opened again after a moment.
-    const sseConnect = (url, onMessage, onError) => {
+    // Use useLive() instead, which shares one connection.
+    const sseConnect = (url, onMessage) => {
       let fullUrl = defaultUrl + (url.startsWith('/') ? url : '/' + url);
 
       const abortController = new AbortController();
@@ -89,6 +90,10 @@ export default defineNuxtPlugin({
             abortController.abort();
             navigateTo("/login");
             return;
+          }
+          if (response.status >= 400 && response.status < 500) {
+            console.error(`${url}: ${response.status} ${await response.text()}`);
+            return; // the same request would fail again
           }
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
@@ -120,7 +125,7 @@ export default defineNuxtPlugin({
           }
         } catch (error) {
           if (error.name !== 'AbortError') {
-            if (onError) onError(error);
+            console.error(`${url}:`, error);
           }
         }
         if (!abortController.signal.aborted) {

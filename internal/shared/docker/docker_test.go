@@ -90,3 +90,26 @@ func TestUnreachable(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestUsageMemory(t *testing.T) {
+	stats := map[string]string{
+		"v2": `{"usage":1000,"stats":{"inactive_file":300}}`,
+		"v1": `{"usage":1000,"stats":{"inactive_file":1,"total_inactive_file":400}}`,
+		"no": `{"usage":1000,"stats":{}}`,
+	}
+	mux := http.NewServeMux()
+	ping(mux, "1.50")
+	mux.HandleFunc("/v1.50/containers/{id}/stats", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("stream") != "false" || r.URL.Query().Get("one-shot") != "true" {
+			t.Errorf("docker would collect stats continuously: %s", r.URL.RawQuery)
+		}
+		fmt.Fprintf(w, `{"read":"2026-01-01T00:00:00Z","cpu_stats":{"cpu_usage":{"total_usage":5}},"memory_stats":%s}`, stats[r.PathValue("id")])
+	})
+	client := fakeDaemon(t, mux)
+	for id, want := range map[string]uint64{"v2": 700, "v1": 600, "no": 1000} {
+		usage, err := client.Usage(context.Background(), id)
+		if err != nil || usage.Memory != want || usage.CPUTime != 5 {
+			t.Errorf("%s: got %+v, %v", id, usage, err)
+		}
+	}
+}

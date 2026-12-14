@@ -145,7 +145,6 @@ const stats = ref({
   disk_total: 0
 });
 const intv = ref(null);
-let statsConnection = null;
 
 const maxPoints = 20;
 let cpuHistory = Array(maxPoints).fill(0);
@@ -197,46 +196,19 @@ onMounted(async () => {
   } catch (err) {
     console.error("Failed to initialize Chartist charts:", err);
   }
-
-  getStats();
 });
 
-function getStats() {
-  if (statsConnection) {
-    statsConnection.close();
-  }
+useLive("server", (data) => {
+  stats.value = data;
 
-  statsConnection = useNuxtApp().$sseConnect(
-    "stats",
-    (dataStr) => {
-      try {
-        const data = JSON.parse(dataStr);
-        stats.value = data;
+  cpuHistory.push(data.cpu || 0);
+  if (cpuHistory.length > maxPoints) cpuHistory.shift();
+  ramHistory.push(data.memory || 0);
+  if (ramHistory.length > maxPoints) ramHistory.shift();
 
-        const cpuVal = typeof data.cpu === 'number' ? data.cpu : 0;
-        const memVal = typeof data.memory === 'number' ? data.memory : 0;
-
-        cpuHistory.push(cpuVal);
-        if (cpuHistory.length > maxPoints) cpuHistory.shift();
-
-        ramHistory.push(memVal);
-        if (ramHistory.length > maxPoints) ramHistory.shift();
-
-        if (cpuChart) {
-          cpuChart.update({ series: [cpuHistory] });
-        }
-        if (ramChart) {
-          ramChart.update({ series: [ramHistory] });
-        }
-      } catch (e) {
-        console.error("Error parsing stats data:", e);
-      }
-    },
-    (err) => {
-      console.error("Error with stats SSE connection:", err);
-    }
-  );
-}
+  cpuChart?.update({ series: [cpuHistory] });
+  ramChart?.update({ series: [ramHistory] });
+});
 
 function getUsageBackground(usage) {
   let color = "#00ff00";
@@ -254,9 +226,6 @@ function getUsageBackground(usage) {
 }
 
 onBeforeUnmount(() => {
-  if (statsConnection) {
-    statsConnection.close();
-  }
   if (cpuChart) {
     cpuChart.detach();
   }

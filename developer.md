@@ -16,9 +16,9 @@ internal/
   server/               startup, HTTP engine, login and the authenticated /api group
   cli/                  CLI commands (install, register, register-agent, ...)
   containerapps/        Docker Compose apps: registry, install, lifecycle, /applications API
-  core/                 panel-only features: file manager, firewall, Caddy (proxy), stats
+  core/                 panel-only features: file manager, firewall, Caddy (proxy), server stats
   shared/               config, panel database, shell, files, firewall, Caddy install and sites,
-                        Docker Engine API client
+                        Docker Engine API client, live data
 ui/                     Nuxt app; ui.go embeds and serves its generated dist/
 ```
 
@@ -116,6 +116,21 @@ Verifies authorization session validity.
 
 ---
 
+### 📡 Live Data
+
+#### `GET /api/stream?topics=apps,app:12`
+One stream of server-sent events for everything that changes by itself. Each event is `{"topic": "...", "data": ...}`. The latest value of every topic is sent at first, and again whenever it changes.
+
+| Topic | Data |
+|---|---|
+| `apps` | Status and containers of all applications |
+| `app:<id>` | One application, with the CPU and memory use of its running containers: `cpu_percent` (100 is one core), `memory` and `memory_limit` in bytes |
+| `server` | CPU, memory and disk use of the server (full panel only) |
+
+A topic is collected once for all viewers, and only while someone watches it. To add one, register a source with `live.Register` (`internal/shared/live`) and read it in the UI with `useLive(topic, callback)`. The UI opens one connection per browser tab for all its topics.
+
+---
+
 ### 🌐 Caddy and Site Configurations
 
 Caddy is the only web server. It is installed from its official package repository by Go code in `internal/shared/webservers/install.go`; there are no YAML system manifests.
@@ -201,9 +216,6 @@ Retrieves application details, configuration properties, and its manifest-define
 
 #### `GET /api/applications/:id/status`
 Returns the application's status. For container apps it is read from Docker, with the state, health, exit code and restarts of each container in `containers`, and `started_at` of the main one.
-
-#### `GET /api/applications/status/stream`
-Server-sent events with the status of every application: `[{"id": 1, "status": "running"}]`. The full list is sent at first and again after every change.
 
 The panel follows Docker's events and stores each container app's status, so `GET /api/applications` and its `?status=` filter are current too:
 

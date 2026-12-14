@@ -95,6 +95,13 @@
 
 				<!-- Details -->
 				<div class="p-4 space-y-3">
+					<div v-if="liveApps.get(app.id)?.containers.length" class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+						<span v-for="c in liveApps.get(app.id).containers" :key="c.id" :class="getContainerClass(c)" class="flex items-center gap-1">
+							<Icon name="mdi:circle" size="8" />
+							<span class="text-base-content/80">{{ c.service || c.name }}</span>
+							{{ getContainerState(c) }}
+						</span>
+					</div>
 					<div class="grid grid-cols-2 gap-4 text-sm">
 						<div class="space-y-1">
 							<span class="text-base-content/60">Provider:</span>
@@ -155,6 +162,7 @@
 <script setup>
 useHead({ title: 'Applications' })
 const applications = ref([])
+const liveApps = ref(new Map()) // by ID, with the containers of each app
 const loading = ref(true)
 const searchQuery = ref('')
 const statusFilter = ref('')
@@ -250,14 +258,14 @@ const getAppIcon = (app) => {
 }
 
 // Keep the statuses up to date
-useLiveAppStatuses((statuses) => {
+useLive('apps', (apps) => {
+	liveApps.value = new Map(apps.map(app => [app.id, app]))
 	if (loading.value) return
-	const known = applications.value.every(app => statuses.has(app.id))
-	if (!known || statuses.size !== applications.value.length) {
+	if (apps.length !== applications.value.length || !applications.value.every(app => liveApps.value.has(app.id))) {
 		loadApplications(true) // apps were installed or deleted
 		return
 	}
-	applications.value.forEach(app => { app.status = statuses.get(app.id) })
+	applications.value.forEach(app => { app.status = liveApps.value.get(app.id).status })
 })
 
 // Load on mount

@@ -34,6 +34,7 @@ type Container struct {
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 	HostConfig struct {
+		Memory        int64 `json:"Memory"` // limit in bytes, 0 without one
 		RestartPolicy struct {
 			Name string `json:"Name"` // "", "no", "always", "unless-stopped" or "on-failure"
 		} `json:"RestartPolicy"`

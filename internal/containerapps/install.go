@@ -154,6 +154,11 @@ func parseEnvContent(content string, target map[string]string) {
 	}
 }
 
+func endInstall(app *repository.Application, status string) {
+	_ = storeStatus(app, status)
+	statusChanges.notify()
+}
+
 // InstallHandler handles deploying container applications
 func InstallHandler(c *gin.Context) {
 	slug := c.Param("slug")
@@ -281,7 +286,7 @@ func InstallHandler(c *gin.Context) {
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
 	statusChanges.notify() // a new app
 	if err := db.Create(containerApp).Error; err != nil {
-		_ = storeStatus(app, StatusFailed)
+		endInstall(app, StatusFailed)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save container metadata: %v", err)})
 		return
 	}
@@ -289,14 +294,14 @@ func InstallHandler(c *gin.Context) {
 	// 8. Execute Install Lifecycle Steps
 	steps, err := RunLifecycle(m, m.ComposeTemplate, vars, inspection.PrimaryService, false)
 	if err != nil {
-		_ = storeStatus(app, StatusFailed)
+		endInstall(app, StatusFailed)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
 		return
 	}
 
 	if err := RefreshStatus(app); err != nil {
 		log.Printf("[status] %s: %v", app.Title, err)
-		_ = storeStatus(app, StatusUnknown) // the watcher replaces it once docker can be reached
+		endInstall(app, StatusUnknown) // the watcher replaces it once docker can be reached
 	}
 	response := gin.H{"success": true, "message": "Installed successfully", "steps": steps}
 
