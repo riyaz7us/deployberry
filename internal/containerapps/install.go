@@ -13,7 +13,6 @@ import (
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
-	"github.com/riyaz7us/deployberry/internal/shared/webservers"
 
 	"github.com/gin-gonic/gin"
 )
@@ -293,23 +292,13 @@ func InstallHandler(c *gin.Context) {
 		return
 	}
 
-	// 9. Configure Web Server Proxy (only if domain is configured)
-	if req.Domain != "" {
-		webCfg := webservers.WebConfig{
-			Domain:          req.Domain,
-			RootPath:        appPath,
-			EnableGzip:      true,
-			EnableCache:     true,
-			ReverseProxyURL: fmt.Sprintf("http://127.0.0.1:%d", hostPort),
-		}
-
-		if err := webservers.CreateWebConfigs(webCfg); err != nil {
-			db.Model(app).Update("status", "failed")
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to deploy webserver configs: %v", err), "steps": steps})
-			return
-		}
-	}
-
 	db.Model(app).Update("status", "running")
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Installed successfully", "steps": steps})
+	response := gin.H{"success": true, "message": "Installed successfully", "steps": steps}
+
+	// 9. Point the domain at the app. The app itself runs either way, so a problem here is a warning;
+	// the domain can be published again from the app's page.
+	if err := ConfigureAppWebserver(app); err != nil {
+		response["warning"] = err.Error()
+	}
+	c.JSON(http.StatusOK, response)
 }

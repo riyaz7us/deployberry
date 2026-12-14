@@ -433,10 +433,15 @@
             <p class="py-4 text-xs text-base-content/70">
               <span v-if="deployStatus === 'installing'">Performing code pull, compose template rendering, and container
                 builds...</span>
-              <span v-else-if="deployStatus === 'success'">Container deployed successfully! Webserver proxy has been
-                registered.</span>
+              <span v-else-if="deployStatus === 'success'">Container deployed successfully!
+                <template v-if="installForm.domain && !deployWarning">Its domain has been published through Caddy.</template></span>
               <span v-else>Deployment failed.See error logs below: </span>
             </p>
+
+            <div v-if="deployWarning" class="alert alert-warning text-xs p-3 mb-2">
+              <Icon name="mdi:alert" class="w-4 h-4 shrink-0" />
+              <span>{{ deployWarning }}</span>
+            </div>
 
             <!-- Steps logs console -->
             <div class="space-y-4 mt-2 max-h-80 overflow-y-auto pr-1">
@@ -500,6 +505,7 @@ const usesSingleContainer = computed(() => slug === 'custom' &&
 const requirements = ref({});
 const deploying = ref(false);
 const deployStatus = ref('installing'); // installing, success, error
+const deployWarning = ref('');
 const stepsLogs = ref([]);
 const progressModal = ref(null);
 
@@ -661,6 +667,7 @@ const launchDeployment = async () => {
     deploying.value = true;
     deployStatus.value = 'installing';
     stepsLogs.value = [];
+    deployWarning.value = '';
 
     // Open console modal
     if (progressModal.value) {
@@ -676,6 +683,7 @@ const launchDeployment = async () => {
 
     if (response.data.success) {
       deployStatus.value = 'success';
+      deployWarning.value = response.data.warning || '';
       stepsLogs.value = response.data.steps || [{ name: "Docker compose deployment", output: "Container deployed successfully" }];
       useNuxtApp().$toast?.success("Container stack deployed successfully!");
     } else {

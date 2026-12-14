@@ -148,7 +148,7 @@ Lists all site configs stored in the database.
   ```
 
 #### `POST /api/webconfigs`
-Creates a Caddy site, saves it to the database and deploys it to `/etc/caddy/sites/` when Caddy is installed. The domain must be a valid host name; the path and proxy URL may not contain spaces, braces or `#`.
+Creates a Caddy site, saves it to the database and publishes it through Caddy (`/etc/caddy/sites/`). When Caddy is not installed or not running, the site is only saved and the response has a `warning`; installing or starting Caddy publishes all saved sites. The domain must be a valid host name; the path and proxy URL may not contain spaces, braces or `#`.
 - **Request Body**:
   ```json
   {
@@ -213,6 +213,9 @@ Restarts the application.
 #### `POST /api/applications/:id/update`
 Pulls the Git repository (with the `git` deployment method), fetches the latest template, rewrites the compose stack and runs the template's update steps. Volumes and the app's settings are kept.
 
+#### `POST /api/applications/:id/republish-webconfig`
+Publishes the app's domain through Caddy again. Returns `409 Conflict` when Caddy is not installed or not running.
+
 #### `POST /api/applications/:id/command`
 Runs a command defined in the app's template inside its container.
 - **Request Body**:
@@ -262,6 +265,7 @@ Deploys compose template or docker image, binds host ports, and deploys reverse 
   }
   ```
 - `volumes` (optional) lists folders inside a single-container app (image or Dockerfile) whose data is kept in named volumes. Folders that the image declares itself are added automatically. Compose files define their own volumes.
+- The response has a `warning` when the app runs but its domain could not be published, for example because Caddy is not installed. App updates report this the same way.
 
 ---
 
