@@ -59,6 +59,9 @@ func queueBackup(app repository.Application, trigger string, stopApp bool) (*rep
 		unlock()
 		if err == nil {
 			upload(ctx, b)
+			if trigger == triggerScheduled {
+				applyRetention(ctx, b)
+			}
 		}
 	})
 	return &repository.Backup{ID: id}, nil

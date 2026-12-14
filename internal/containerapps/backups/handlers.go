@@ -34,9 +34,12 @@ func RegisterRoutes(r *gin.Engine, api *gin.RouterGroup) {
 	})
 
 	api.POST("/applications/:id/backups", createHandler)
+	api.GET("/applications/:id/backup-schedule", getSchedule)
+	api.PUT("/applications/:id/backup-schedule", putSchedule)
 	group := api.Group("/backups")
 	{
 		group.GET("", listHandler)
+		group.GET("/schedules", listSchedules)
 		group.GET("/settings", getSettings)
 		group.PUT("/settings", putSettings)
 		group.GET("/recovery-key", getRecoveryKey)
@@ -106,13 +109,8 @@ func createHandler(c *gin.Context) {
 	if !bind(c, &req) {
 		return
 	}
-	var app repository.Application
-	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
-		fail(c, http.StatusNotFound, "Application not found")
-		return
-	}
-	if app.Language != "docker" {
-		fail(c, http.StatusBadRequest, "Only container apps can be backed up")
+	app, ok := loadContainerApp(c)
+	if !ok {
 		return
 	}
 
@@ -122,7 +120,7 @@ func createHandler(c *gin.Context) {
 		fail(c, http.StatusConflict, busyMessage)
 		return
 	}
-	b, err := queueBackup(app, triggerManual, req.StopApp)
+	b, err := queueBackup(*app, triggerManual, req.StopApp)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err.Error())
 		return

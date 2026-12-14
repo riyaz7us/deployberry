@@ -196,6 +196,7 @@
 						<button @click="startBackup()" :disabled="backupRunning" class="btn btn-sm btn-primary">Back up now</button>
 					</div>
 				</div>
+				<BackupSchedule ref="backupSchedule" :app-id="application.id" />
 				<p v-if="!backups" class="text-sm text-base-content/60">Loading…</p>
 				<BackupList v-else :backups="backups" />
 			</div>
@@ -623,7 +624,12 @@ useLive(`app:${route.params.id}`, (app) => {
 const backups = ref(null)
 const stopForBackup = ref(false)
 const startingBackup = ref(false)
-useLive(`backups:${route.params.id}`, (data) => { backups.value = data })
+const backupSchedule = ref(null)
+useLive(`backups:${route.params.id}`, (data) => {
+	// The next run changes when a scheduled backup starts
+	if (backups.value && data[0]?.trigger === 'scheduled' && data[0].id !== backups.value[0]?.id) backupSchedule.value?.reload()
+	backups.value = data
+})
 const backupRunning = computed(() => startingBackup.value ||
 	(backups.value || []).some(b => [b.status, b.restore_status].some(status => ['queued', 'running'].includes(status))))
 

@@ -9,6 +9,7 @@
 					</div>
 					<div class="text-xs text-base-content/60">
 						<template v-if="b.trigger === 'before-restore'">Made before a restore · </template>
+						<template v-else-if="b.trigger === 'scheduled'">Scheduled · </template>
 						<template v-if="b.size">{{ formatBytes(b.size) }} · </template>{{ places(b) }}
 					</div>
 				</div>

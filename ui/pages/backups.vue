@@ -2,7 +2,7 @@
 	<div class="px-4 py-3 sm:px-6 sm:py-4 space-y-6">
 		<div>
 			<h1 class="text-xl font-semibold text-base-content">Backups</h1>
-			<p class="text-base-content/60 text-sm">Files, volumes and databases of your container apps. Start a backup on the app's page.</p>
+			<p class="text-base-content/60 text-sm">Files, volumes and databases of your container apps. Start or schedule them on the app's page.</p>
 		</div>
 
 		<!-- Storage -->
@@ -47,6 +47,18 @@
 			<button v-else @click="showKey" class="btn btn-sm">Show the key</button>
 		</div>
 
+		<!-- Schedules -->
+		<div v-if="schedules.length" class="card p-4 bg-base-200 space-y-2 text-sm">
+			<h2 class="font-semibold">Schedules</h2>
+			<div v-for="s in schedules" :key="s.application_id" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+				<NuxtLink :to="`/applications/${s.application_id}`" class="link link-hover font-medium">{{ s.app_name }}</NuxtLink>
+				<span v-if="s.schedule" class="text-base-content/70">
+					{{ describeCron(s.schedule.cron) }} · next {{ new Date(s.schedule.next_run_at).toLocaleString() }}
+				</span>
+				<span v-else class="text-warning">No scheduled backups</span>
+			</div>
+		</div>
+
 		<div class="card p-4 bg-base-200 space-y-3">
 			<h2 class="font-semibold">All backups</h2>
 			<p v-if="!backups" class="text-sm text-base-content/60">Loading…</p>
@@ -68,6 +80,7 @@ const hasSecretKey = ref(false)
 const saving = ref(false)
 const error = ref('')
 const recoveryKey = ref('')
+const schedules = ref([])
 
 const fields = [
 	{ key: 'endpoint', label: 'Endpoint', placeholder: 'https://s3.example.com', required: true },
@@ -82,6 +95,10 @@ const load = async () => {
 	const { data } = await $axiosApi.get('/backups/settings')
 	form.value = data.data
 	hasSecretKey.value = data.has_secret_key
+}
+
+const loadSchedules = async () => {
+	schedules.value = (await $axiosApi.get('/backups/schedules')).data.data
 }
 
 const save = async () => {
@@ -107,6 +124,6 @@ const showKey = async () => {
 }
 
 onMounted(() => {
-	load().catch((e) => { snackbar.add({ type: 'error', text: $axiosApi.getError(e).error }) })
+	Promise.all([load(), loadSchedules()]).catch((e) => { snackbar.add({ type: 'error', text: $axiosApi.getError(e).error }) })
 })
 </script>

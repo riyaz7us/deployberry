@@ -99,7 +99,7 @@ type Backup struct {
 	ID            uint   `gorm:"primaryKey;autoIncrement"`
 	ApplicationID uint   `gorm:"index;not null"`
 	AppName       string // as it was at the time
-	Trigger       string // manual or before-restore
+	Trigger       string // manual, scheduled or before-restore
 	StopApp       bool   // stop the app while its files are copied
 	Status        string // queued, running, completed, failed or deleting
 	Error         string
@@ -125,6 +125,31 @@ type Backup struct {
 // TableName keeps app backups apart from the "backups" table of native installations, which has
 // other columns and still exists in databases that were upgraded.
 func (Backup) TableName() string { return "app_backups" }
+
+// BackupSchedule makes backups of an app regularly and deletes old ones. It affects only backups that
+// it made itself.
+type BackupSchedule struct {
+	ID            uint `gorm:"primaryKey;autoIncrement"`
+	ApplicationID uint `gorm:"uniqueIndex;not null"`
+	Enabled       bool
+	Cron          string    // five fields, in the server's time zone
+	StopApp       bool      // stop the app while its files are copied
+	KeepLocal     Retention `gorm:"embedded;embeddedPrefix:local_"`
+	KeepRemote    Retention `gorm:"embedded;embeddedPrefix:remote_"`
+	NextRunAt     *time.Time
+	LastRunAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// Retention says how many backups to keep: the newest ones, and the newest of as many days, weeks
+// and months.
+type Retention struct {
+	Last    int `json:"last"`
+	Daily   int `json:"daily"`
+	Weekly  int `json:"weekly"`
+	Monthly int `json:"monthly"`
+}
 
 // ensureDBDirectory ensures the database directory exists
 func ensureDBDirectory() error {
@@ -192,6 +217,7 @@ func initDB() error {
 		&Config{},
 		&ContainerApp{},
 		&Backup{},
+		&BackupSchedule{},
 	)
 	if err != nil {
 		return fmt.Errorf("failed to migrate database: %w", err)
