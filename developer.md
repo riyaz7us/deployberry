@@ -17,7 +17,8 @@ internal/
   cli/                  CLI commands (install, register, register-agent, ...)
   containerapps/        Docker Compose apps: registry, install, lifecycle, /applications API
   core/                 panel-only features: file manager, firewall, Caddy (proxy), stats
-  shared/               config, panel database, shell, files, firewall, Caddy install and sites
+  shared/               config, panel database, shell, files, firewall, Caddy install and sites,
+                        Docker Engine API client
 ui/                     Nuxt app; ui.go embeds and serves its generated dist/
 ```
 
@@ -199,10 +200,26 @@ Queries all installed applications.
 Retrieves application details, configuration properties, and its manifest-defined commands.
 
 #### `GET /api/applications/:id/status`
-Returns the application's recorded status.
+Returns the application's status. For container apps it is read from Docker, with the state, health, exit code and restarts of each container in `containers`, and `started_at` of the main one.
+
+#### `GET /api/applications/status/stream`
+Server-sent events with the status of every application: `[{"id": 1, "status": "running"}]`. The full list is sent at first and again after every change.
+
+The panel follows Docker's events and stores each container app's status, so `GET /api/applications` and its `?status=` filter are current too:
+
+| Status | Meaning |
+|---|---|
+| `running` | All containers run, and their health checks pass |
+| `starting` | Running, but a health check has not passed yet |
+| `degraded` | A part of the app is down or unhealthy |
+| `restarting` | The app crashes and Docker restarts it again and again |
+| `crashed` | The app was stopped by an error or ran out of memory |
+| `stopped` | The app was stopped, or has no containers |
+| `unknown` | Docker is not reachable |
+| `installing`, `failed` | The installation is running or has failed |
 
 #### `POST /api/applications/:id/start`
-Starts the application's compose stack.
+Starts the application's compose stack. This and the next two return the resulting `status`.
 
 #### `POST /api/applications/:id/stop`
 Stops the application.

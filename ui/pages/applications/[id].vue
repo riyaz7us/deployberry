@@ -41,15 +41,15 @@
 				<button 
 						@click="toggleAppStatus()"
 						:disabled="statusLoading"
-						:class="application.status === 'running' ? 'btn-warning' : 'btn-primary'"
+						:class="isAppActive(application.status) ? 'btn-warning' : 'btn-primary'"
 						class="px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
 				>
 					<Icon 
-							:name="statusLoading ? 'mdi:loading' : (application.status === 'running' ? 'mdi:stop' : 'mdi:play')" 
+							:name="statusLoading ? 'mdi:loading' : (isAppActive(application.status) ? 'mdi:stop' : 'mdi:play')" 
 							:size="16" 
 							:class="statusLoading ? 'animate-spin' : ''" 
 					/>
-					{{ application.status === 'running' ? 'Stop' : 'Start' }}
+					{{ isAppActive(application.status) ? 'Stop' : 'Start' }}
 				</button>
 				
 				<button 
@@ -221,30 +221,37 @@
 				<!-- Application Status -->
 				<div class="card p-4 bg-base-200">
 					<h3 class="font-semibold text-base-content mb-3">Application Status</h3>
-					<div v-if="statusLoading" class="text-center py-4">
+					<div v-if="!appStatus" class="text-center py-4">
 						<Icon name="mdi:loading" size="24" class="animate-spin text-base-content/60 mx-auto mb-2" />
 						<p class="text-base-content/60 text-sm">Checking status...</p>
 					</div>
-					<div v-else-if="appStatus" class="space-y-2 text-sm">
-						<div class="flex justify-between">
+					<div v-else class="space-y-2 text-sm">
+						<div class="flex justify-between gap-4">
 							<span class="text-base-content/60">Status:</span>
-							<span :class="appStatus.is_running ? 'text-green-500' : 'text-red-500'">
-								{{ appStatus.is_running ? 'Running' : 'Stopped' }}
+							<span class="text-right">
+								<span class="capitalize">{{ appStatus.status }}</span>
+								<span class="block text-xs text-base-content/60">{{ getStatusHelp(appStatus.status) }}</span>
 							</span>
 						</div>
-						<div class="flex justify-between">
-							<span class="text-base-content/60">Healthy:</span>
-							<span :class="appStatus.is_healthy ? 'text-green-500' : 'text-red-500'">
-								{{ appStatus.is_healthy ? 'Yes' : 'No' }}
-							</span>
+						<div v-if="appStatus.started_at" class="flex justify-between">
+							<span class="text-base-content/60">Running since:</span>
+							<span class="text-base-content/80">{{ formatDate(appStatus.started_at) }}</span>
 						</div>
-						<div class="flex justify-between">
-							<span class="text-base-content/60">Last Checked:</span>
-							<span class="text-base-content/80">{{ formatDate(appStatus.last_checked) }}</span>
-						</div>
-						<div v-if="appStatus.uptime" class="flex justify-between">
-							<span class="text-base-content/60">Uptime:</span>
-							<span class="text-base-content/80">{{ appStatus.uptime }}</span>
+						<p v-if="appStatus.error" class="text-xs text-error break-words">{{ appStatus.error }}</p>
+
+						<div v-if="appStatus.containers?.length" class="pt-2 space-y-2">
+							<div v-for="c in appStatus.containers" :key="c.id" class="bg-base-300 p-2 rounded flex justify-between gap-4">
+								<div class="min-w-0">
+									<div class="font-medium">{{ c.service || c.name }}</div>
+									<div class="text-xs font-mono text-base-content/60 truncate" :title="c.image">{{ c.image }}</div>
+								</div>
+								<div class="text-right text-xs flex-shrink-0">
+									<div :class="containerClass(c)">{{ c.health ? `${c.state}, ${c.health}` : c.state }}</div>
+									<div v-if="c.oom_killed" class="text-error">out of memory</div>
+									<div v-else-if="c.exit_code !== undefined" class="text-base-content/60">exit code {{ c.exit_code }}</div>
+									<div v-if="c.restarts" class="text-base-content/60">{{ c.restarts }} restarts</div>
+								</div>
+							</div>
 						</div>
 					</div>
 				</div>
@@ -272,7 +279,7 @@
 					</div>
 					<div v-else-if="logs" class="space-y-1">
 						<div 
-								v-for="(log, index) in logs.slice(0, 10)" 
+								v-for="(log, index) in logs.slice(-10)" 
 								:key="index"
 								class="text-xs font-mono bg-base-300 p-2 rounded border-l-4"
 								:class="getLogLevelClass(log)"
@@ -595,15 +602,26 @@ const saveFile = async () => {
 const loadStatus = async () => {
 	if (!application.value) return
 
-	statusLoading.value = true
 	try {
 		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/status`)
 		appStatus.value = response.data.data
 	} catch (error) {
 		console.error('Failed to load status:', error)
-	} finally {
-		statusLoading.value = false
 	}
+}
+
+// Keep the status up to date
+useLiveAppStatuses((statuses) => {
+	const status = statuses.get(application.value?.id)
+	if (!status) return
+	application.value.status = status
+	loadStatus()
+})
+
+const containerClass = (c) => {
+	if (c.health === 'unhealthy' || c.state === 'restarting' || c.state === 'dead' || c.oom_killed) return 'text-error'
+	if (c.state === 'running') return c.health === 'starting' ? 'text-info' : 'text-success'
+	return 'text-base-content/60'
 }
 
 // Load application logs
@@ -612,7 +630,7 @@ const loadLogs = async () => {
 
 	logsLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/logs`)
+		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/logs`, { params: { lines: 50 } })
 		logs.value = response.data.logs ? response.data.logs.split('\n') : []
 	} catch (error) {
 		console.error('Failed to load logs:', error)
@@ -630,17 +648,17 @@ const toggleAppStatus = async () => {
 	if (!application.value || statusLoading.value) return
 
 	statusLoading.value = true
-	const action = application.value.status === 'running' ? 'stop' : 'start'
+	const action = isAppActive(application.value.status) ? 'stop' : 'start'
 
 	try {
 		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/${action}`)
 		
 		if (response.data.success) {
-			application.value.status = action === 'start' ? 'running' : 'stopped'
+			application.value.status = response.data.status
 			await loadStatus() // Refresh status
 			snackbar.add({
 				type: "success",
-				text: `Application ${action}ed successfully`
+				text: action === 'start' ? 'Application started' : 'Application stopped'
 			})
 		} else {
 			throw new Error(response.data.message || `Failed to ${action} application`)
@@ -664,7 +682,7 @@ const restartApp = async () => {
 		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/restart`)
 		
 		if (response.data.success) {
-			application.value.status = 'running'
+			application.value.status = response.data.status
 			await loadStatus() // Refresh status
 			snackbar.add({
 				type: "success",
@@ -692,7 +710,8 @@ const updateApp = async () => {
 		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/update`)
 		
 		if (response.data.success) {
-			application.value.status = 'updated'
+			application.value.status = response.data.status
+			loadStatus()
 			snackbar.add({
 				type: "success",
 				text: "Application updated successfully"
@@ -852,16 +871,6 @@ const getAppIcon = (provider) => {
 	return iconMap[provider?.toLowerCase()] || 'mdi:application-outline'
 }
 
-const getStatusClass = (status) => {
-	const statusClasses = {
-		'running': 'bg-green-500 text-white',
-		'stopped': 'bg-red-500 text-white',
-		'installed': 'bg-blue-500 text-white',
-		'updated': 'bg-yellow-500 text-white'
-	}
-	return statusClasses[status] || 'bg-gray-500 text-white'
-}
-
 const getCommandIcon = (commandKey) => {
 	const iconMap = {
 		'backup': 'mdi:database-export',
@@ -897,8 +906,8 @@ const formatDate = (dateString) => {
 }
 
 // Load on mount
-onMounted(() => {
-	loadApplication()
+onMounted(async () => {
+	await loadApplication() // the others need the application
 	loadStatus()
 	loadLogs()
 	loadEditableFiles()

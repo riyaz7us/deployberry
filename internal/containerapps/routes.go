@@ -21,6 +21,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	apps := r.Group("/applications")
 	{
 		apps.GET("", ListApplications)
+		apps.GET("/status/stream", StreamApplicationStatuses)
 		apps.GET("/:id", GetApplication)
 		apps.GET("/:id/status", GetApplicationStatus)
 		apps.GET("/:id/config", GetApplicationConfig)

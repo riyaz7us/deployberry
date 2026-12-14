@@ -67,14 +67,16 @@ export default defineNuxtPlugin({
       getError
     };
 
+    // Receives server-sent events until close() is called. A lost connection, as when the panel
+    // restarts, is opened again after a moment.
     const sseConnect = (url, onMessage, onError) => {
-      let token = localStorage.getItem("token");
       let fullUrl = defaultUrl + (url.startsWith('/') ? url : '/' + url);
 
       const abortController = new AbortController();
 
       const startStream = async () => {
         try {
+          const token = localStorage.getItem("token");
           const response = await fetch(fullUrl, {
             headers: {
               'Authorization': token ? `Bearer ${token}` : '',
@@ -83,6 +85,11 @@ export default defineNuxtPlugin({
             signal: abortController.signal
           });
 
+          if (response.status === 401) {
+            abortController.abort();
+            navigateTo("/login");
+            return;
+          }
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
           }
@@ -115,6 +122,11 @@ export default defineNuxtPlugin({
           if (error.name !== 'AbortError') {
             if (onError) onError(error);
           }
+        }
+        if (!abortController.signal.aborted) {
+          setTimeout(() => {
+            if (!abortController.signal.aborted) startStream();
+          }, 3000);
         }
       };
 

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os"
 
 	"github.com/riyaz7us/deployberry/internal/cli"
@@ -18,5 +19,6 @@ func main() {
 
 	r, api := server.New()
 	containerapps.RegisterRoutes(api)
+	go containerapps.WatchStatus(context.Background())
 	server.Run(r)
 }
