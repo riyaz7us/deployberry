@@ -428,7 +428,7 @@ const installApplication = async () => {
     if (response.data.success) {
       installStatus.value = {
         success: true,
-        message: response.data.message || 'Application installed successfully',
+        message: [response.data.message || 'Application installed successfully', response.data.warning].filter(Boolean).join('. '),
         steps: response.data.steps || []
       };
       

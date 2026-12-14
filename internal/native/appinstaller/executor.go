@@ -440,7 +440,12 @@ func ExecuteCreateWebProxy(m *manifest.Manifest, proxyCfg *manifest.WebProxyConf
 		baseCfg.PHPVersion = shell.SubstituteVars(proxyCfg.PHPVersion, vars)
 	}
 
-	if err := webservers.CreateWebConfigs(baseCfg); err != nil {
+	err = webservers.CreateWebConfigs(baseCfg)
+	if webservers.IsCaddyUnavailable(err) {
+		// The site is saved and published once Caddy runs, so the installation can go on
+		return fmt.Sprintf("Saved web proxy for %s: %v", domain, err), nil
+	}
+	if err != nil {
 		return "", fmt.Errorf("failed to configure webserver for %s: %w", domain, err)
 	}
 

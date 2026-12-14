@@ -596,12 +596,13 @@ func InstallHandler(c *gin.Context) {
 	}
 	log.Printf("[handler] App %s installed in %v", req.AppName, time.Since(execStart))
 
-	// 5. Configure Webserver
+	// 5. Publish the domain. The app is installed either way, so a problem here is a warning;
+	// the domain can be published again from the app's page.
+	warning := ""
 	webCfg := BuildWebConfig(m, appPath, req.Domain, vars)
 	if err := webservers.CreateWebConfigs(webCfg); err != nil {
-		db.Model(app).Update("status", "failed")
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to configure webserver: %v", err), "steps": steps})
-		return
+		log.Printf("[handler] App %s installed, but its domain was not published: %v", req.AppName, err)
+		warning = err.Error()
 	}
 
 	// 6. Setup Process Manager
@@ -620,7 +621,11 @@ func InstallHandler(c *gin.Context) {
 	// Update status to installed
 	db.Model(app).Update("status", "installed")
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": message, "steps": steps})
+	response := gin.H{"success": true, "message": message, "steps": steps}
+	if warning != "" {
+		response["warning"] = warning
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 // BuildAppVars prepares a complete variables map for an application,
