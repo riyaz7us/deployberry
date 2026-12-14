@@ -2,9 +2,9 @@ package repository
 
 import (
 	"fmt"
+	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"log"
 	"os"
-	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"sync"
 	"time"
 
@@ -81,6 +81,7 @@ type WebConfig struct {
 	Domain          string    `gorm:"uniqueIndex;not null" json:"domain"`
 	RootPath        string    `gorm:"not null" json:"root_path"`
 	ReverseProxyURL string    `json:"reverse_proxy_url"`
+	PHPVersion      string    `json:"php_version"` // legacy/native only
 	EnableGzip      bool      `gorm:"default:true" json:"enable_gzip"`
 	EnableCache     bool      `gorm:"default:true" json:"enable_cache"`
 	WebServer       string    `json:"webserver"`

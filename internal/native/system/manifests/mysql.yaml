@@ -1,0 +1,79 @@
+name: mysql
+type: database
+description: "MySQL Database Server"
+versions: # the first one is the default
+  - "8.4"
+  - "9.7"
+repositories: # dnf systems use the version of the distribution
+  - os: apt
+    name: mysql
+    url: https://repo.mysql.com/apt/{distro}
+    suite: "{codename}"
+    components: mysql-{{.Version}}-lts
+    key: https://repo.mysql.com/RPM-GPG-KEY-mysql-2025
+    pin_packages: "mysql*"
+    pin_version: "{{.Version}}*"
+install:
+  packages:
+    - name: mysql-server
+      apt: mysql-server
+      dnf: mysql-server
+    - name: mysql-client
+      apt: mysql-client
+      dnf: mysql
+  services:
+    - name: mysql
+      apt: mysql
+      dnf: mysqld
+      action: enable_start
+  steps:
+    - label: "Trigger MySQL service activation"
+      type: run_action
+      action: activate
+    - label: "Trigger MySQL root password configuration"
+      type: run_action
+      action: configure_password
+uninstall:
+  services:
+    - name: mysql
+      apt: mysql
+      dnf: mysqld
+      action: disable_stop
+  steps:
+    # mysql-server and mysql-client only pull in the packages with the programs
+    - label: "Remove the MySQL packages and keep the data"
+      type: cmd
+      command: bash
+      args:
+        - "-c"
+        - |
+          if command -v dnf &> /dev/null; then
+            exec dnf remove -y mysql-server mysql
+          fi
+          dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'mysql-server*' 'mysql-client*' 'mysql-community-*' 2>/dev/null | sed -n '/^not-installed /!s/.* //p' | xargs -r apt-get remove -y --purge
+activate:
+  services:
+    - name: mysql
+      apt: mysql
+      dnf: mysqld
+      action: enable_start
+deactivate:
+  services:
+    - name: mysql
+      apt: mysql
+      dnf: mysqld
+      action: disable_stop
+commands:
+  configure_password:
+    services:
+      - name: mysql
+        apt: mysql
+        dnf: mysqld
+        action: start
+    steps:
+      # Without WITH, root keeps auth_socket and the password is never used
+      - label: "Alter MySQL root password and flush privileges"
+        type: sql_exec
+        executable: mysql
+        query: "ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY '{{.Password}}'; FLUSH PRIVILEGES;"
+        env: ["MYSQL_PWD={{.CurrentPassword}}"]

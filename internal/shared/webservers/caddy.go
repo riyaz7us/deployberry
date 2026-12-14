@@ -16,6 +16,10 @@ const CADDY_CONF_DIR = "/etc/caddy/sites"
 const caddyTemplate = `
 {{.Domain}} {
     root * {{.RootPath}}
+
+    {{if .PHPVersion}}
+    php_fastcgi unix//run/php/php{{.PHPVersion}}-fpm.sock
+    {{end}}
     
     {{if .ReverseProxyURL}}
     reverse_proxy {{.ReverseProxyURL}}

@@ -1,0 +1,40 @@
+name: mongodb
+type: database
+description: "MongoDB Database Server"
+versions: # the first one is the default
+  - "8.0"
+  - "7.0"
+repositories:
+  - os: apt
+    name: mongodb
+    url: https://repo.mongodb.org/apt/{distro}
+    suite: "{codename}/mongodb-org/{{.Version}}"
+    components: main multiverse
+    key: https://www.mongodb.org/static/pgp/server-{{.Version}}.asc
+  - os: dnf
+    name: mongodb
+    url: https://repo.mongodb.org/yum/redhat/$releasever/mongodb-org/{{.Version}}/$basearch/
+    key: https://www.mongodb.org/static/pgp/server-{{.Version}}.asc
+install:
+  packages:
+    - name: mongodb-org
+  services:
+    - name: mongod
+      action: enable_start
+uninstall:
+  services:
+    - name: mongod
+      action: disable_stop
+  steps:
+    - label: "Remove the MongoDB packages and keep the data"
+      type: cmd
+      command: bash
+      args: ["-c", "if command -v dnf &> /dev/null; then dnf remove -y 'mongodb-org*'; else apt-get remove -y 'mongodb-org*'; fi"]
+activate:
+  services:
+    - name: mongod
+      action: enable_start
+deactivate:
+  services:
+    - name: mongod
+      action: disable_stop

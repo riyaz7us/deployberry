@@ -1,0 +1,55 @@
+name: mariadb
+type: database
+description: "MariaDB Database Server"
+versions: # the first one is the default
+  - "11.8"
+  - "12.3"
+  - "11.4"
+repositories: # dnf systems use the version of the distribution
+  - os: apt
+    name: mariadb
+    url: https://dlm.mariadb.com/repo/mariadb-server/{{.Version}}/repo/{distro}
+    suite: "{codename}"
+    components: main
+    key: https://mariadb.org/mariadb_release_signing_key.pgp
+    pin_packages: "mariadb* libmariadb*"
+    pin_version: "1:{{.Version}}*"
+install:
+  packages:
+    - name: mariadb-server
+      apt: mariadb-server
+      dnf: mariadb-server
+  steps:
+    - label: "Trigger MariaDB service activation"
+      type: run_action
+      action: activate
+    - label: "Trigger MariaDB root password configuration"
+      type: run_action
+      action: configure_password
+uninstall:
+  services:
+    - name: mariadb
+      action: disable_stop
+  packages:
+    - name: mariadb-server
+      apt: mariadb-server
+      dnf: mariadb-server
+activate:
+  services:
+    - name: mariadb
+      action: enable_start
+deactivate:
+  services:
+    - name: mariadb
+      action: disable_stop
+commands:
+  configure_password:
+    services:
+      - name: mariadb
+        action: start
+    steps:
+      - label: "Alter MariaDB root password and flush privileges"
+        type: sql_exec
+        executable: mariadb
+        query: "ALTER USER 'root'@'localhost' IDENTIFIED BY '{{.Password}}'; FLUSH PRIVILEGES;"
+        env: ["MYSQL_PWD={{.CurrentPassword}}"]

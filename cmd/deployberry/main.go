@@ -7,6 +7,7 @@ import (
 	"github.com/riyaz7us/deployberry/internal/cli"
 	"github.com/riyaz7us/deployberry/internal/containerapps"
 	"github.com/riyaz7us/deployberry/internal/core"
+	"github.com/riyaz7us/deployberry/internal/native"
 	"github.com/riyaz7us/deployberry/internal/server"
 	"github.com/riyaz7us/deployberry/ui"
 )
@@ -18,8 +19,10 @@ func main() {
 	}
 
 	r, api := server.New()
+	native.Init() // legacy/native
 	containerapps.RegisterRoutes(api)
 	core.RegisterRoutes(api)
+	native.RegisterRoutes(api) // legacy/native
 	ui.Serve(r)
 	server.Run(r)
 }

@@ -17,6 +17,7 @@ type WebConfig struct {
 	Domain          string `json:"domain"`            // e.g. "example.com"
 	RootPath        string `json:"root_path"`         // directory served as static files, e.g. "/var/www/html/example.com"
 	ReverseProxyURL string `json:"reverse_proxy_url"` // e.g. "http://127.0.0.1:9000". If empty, only static files are served.
+	PHPVersion      string `json:"php_version"`       // legacy/native: PHP-FPM version served with php_fastcgi, e.g. "8.2"
 	EnableGzip      bool   `json:"enable_gzip"`
 	EnableCache     bool   `json:"enable_cache"`
 }
@@ -33,7 +34,7 @@ func (cfg WebConfig) Validate() error {
 	if !ValidDomain(cfg.Domain) {
 		return fmt.Errorf("invalid domain %q", cfg.Domain)
 	}
-	for _, v := range []string{cfg.RootPath, cfg.ReverseProxyURL} {
+	for _, v := range []string{cfg.RootPath, cfg.ReverseProxyURL, cfg.PHPVersion} {
 		if strings.ContainsAny(v, "{}\n\r\t #") {
 			return fmt.Errorf("invalid value %q: spaces, braces and # are not allowed", v)
 		}
@@ -82,6 +83,7 @@ func SaveWebConfig(cfg WebConfig) error {
 	record.Domain = cfg.Domain
 	record.RootPath = cfg.RootPath
 	record.ReverseProxyURL = cfg.ReverseProxyURL
+	record.PHPVersion = cfg.PHPVersion
 	record.EnableGzip = cfg.EnableGzip
 	record.EnableCache = cfg.EnableCache
 	record.WebServer = "caddy"
@@ -103,6 +105,7 @@ func fromRecord(r repository.WebConfig) WebConfig {
 		Domain:          r.Domain,
 		RootPath:        r.RootPath,
 		ReverseProxyURL: r.ReverseProxyURL,
+		PHPVersion:      r.PHPVersion,
 		EnableGzip:      r.EnableGzip,
 		EnableCache:     r.EnableCache,
 	}

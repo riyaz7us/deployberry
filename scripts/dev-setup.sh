@@ -30,6 +30,8 @@ default_env() {
     cat <<'EOF'
 #!/bin/bash
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+export PATH="/root/.config/composer/vendor/bin:/root/.local/bin:$PATH"
+export UV_NO_BUILD_ISOLATION=1
 EOF
 }
 

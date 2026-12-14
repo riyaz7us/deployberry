@@ -304,6 +304,8 @@ func runInstall() {
 	envFile := "/etc/deployberry/env.sh"
 	envContent := `#!/bin/bash
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+export PATH="/root/.config/composer/vendor/bin:/root/.local/bin:$PATH"
+export UV_NO_BUILD_ISOLATION=1
 `
 	if err := os.WriteFile(envFile, []byte(envContent), 0644); err != nil {
 		log.Printf("Warning: Failed to write environment file %s: %v", envFile, err)

@@ -6,7 +6,7 @@ DeployBerry™ is an easy-to-use control panel for running apps on your server a
 
 <img src="ui/public/screenshot.png" alt="DeployBerry Dashboard Screenshot" />
 
-> **Native apps:** Running apps directly on the host (language runtimes, system databases, process managers) is no longer developed. The last version with that support is kept on the [`legacy/native`](https://github.com/riyaz7us/deployberry/tree/legacy/native) branch and the `v1-native-final` tag, and receives critical fixes only.
+> **This is the `legacy/native` branch.** It is master plus native app support (language runtimes, system databases, oxmgr processes, cron), for clients who still need it. It receives critical fixes only; see [LEGACY.md](LEGACY.md) for how it follows master.
 
 ---
 

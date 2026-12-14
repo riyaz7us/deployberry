@@ -1,0 +1,56 @@
+name: golang
+type: runtime
+description: "Go Programming Language"
+versions:
+  - "1.27"
+  - "1.26"
+install:
+  steps:
+    # Versions live in /opt/go/<version>, where every app can use them. /opt/go/current is the active one.
+    - label: "Install the latest Go {{.Version}} release"
+      type: cmd
+      command: bash
+      args:
+        - "-c"
+        - |
+          set -e
+          case "$(uname -m)" in
+            x86_64|amd64) ARCH=amd64 ;;
+            aarch64|arm64) ARCH=arm64 ;;
+            *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          TMP=$(mktemp -d)
+          trap 'rm -rf "$TMP"' EXIT
+          curl -fsSL --retry 3 'https://go.dev/dl/?mode=json&include=all' -o "$TMP/releases.json"
+          PATTERN="\"filename\": \"go{{.Version}}(\.[0-9]+)?\.linux-$ARCH\.tar\.gz\""
+          ENTRY=$(grep -m1 -A5 -E "$PATTERN" "$TMP/releases.json") || { echo "Go {{.Version}} was not found on go.dev" >&2; exit 1; }
+          FILE=$(sed -n 's/.*"filename": "\([^"]*\)".*/\1/p' <<< "$ENTRY")
+          SUM=$(sed -n 's/.*"sha256": "\([^"]*\)".*/\1/p' <<< "$ENTRY")
+          curl -fsSL --retry 3 "https://go.dev/dl/$FILE" -o "$TMP/go.tar.gz"
+          echo "$SUM  $TMP/go.tar.gz" | sha256sum -c - >/dev/null
+          tar -xzf "$TMP/go.tar.gz" -C "$TMP"
+          mkdir -p /opt/go
+          rm -rf "/opt/go/{{.Version}}"
+          mv "$TMP/go" "/opt/go/{{.Version}}"
+          [ -e /opt/go/current ] || ln -sfn "/opt/go/{{.Version}}" /opt/go/current
+    - label: "Register Go in the global environment file"
+      type: cmd
+      command: bash
+      args: ["-c", "grep -qs /opt/go/current/bin '{{.EnvPath}}' || echo 'export PATH=\"/opt/go/current/bin:$PATH\"' >> '{{.EnvPath}}'"]
+activate:
+  steps:
+    - label: "Activate Go version {{.Version}}"
+      type: cmd
+      command: bash
+      args: ["-c", "test -x '/opt/go/{{.Version}}/bin/go' && ln -sfn '/opt/go/{{.Version}}' /opt/go/current"]
+uninstall:
+  steps:
+    - label: "Uninstall Go version {{.Version}}"
+      type: cmd
+      command: bash
+      args:
+        - "-c"
+        - |
+          [[ "{{.Version}}" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
+          if [ "$(readlink /opt/go/current)" = "/opt/go/{{.Version}}" ]; then rm -f /opt/go/current; fi
+          rm -rf "/opt/go/{{.Version}}"
