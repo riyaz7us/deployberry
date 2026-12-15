@@ -6,12 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/live"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
@@ -54,11 +54,11 @@ func runJob(job func(ctx context.Context)) {
 // job had changed. From then on, it makes scheduled backups. Call it once, before serving requests.
 func Start() {
 	if err := os.MkdirAll(globals.BACKUPS_DIR, 0700); err != nil {
-		log.Printf("[backup] %v", err)
+		errs.Log("[backup]", err)
 	}
 	_ = os.Chmod(globals.BACKUPS_DIR, 0700) // older installers made it readable for everyone
 	if err := ensurePassword(); err != nil {
-		log.Printf("[backup] Failed to create the recovery key: %v", err)
+		errs.Log("[backup] Failed to create the recovery key:", err)
 	}
 
 	active := []string{statusQueued, statusRunning}
@@ -74,7 +74,7 @@ func Start() {
 	} {
 		err := repository.GetDB().Model(&repository.Backup{}).Where(reset.column+" IN ?", reset.states).Updates(reset.update).Error
 		if err != nil {
-			log.Printf("[backup] Failed to reset interrupted jobs: %v", err)
+			errs.Log("[backup] Failed to reset interrupted jobs:", err)
 		}
 	}
 	recoverInterrupted()
@@ -115,11 +115,11 @@ func list(appID uint) ([]view, error) {
 		query = query.Where("application_id = ?", appID)
 	}
 	if err := query.Find(&records).Error; err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to load the backups")
 	}
 	var appIDs []uint
 	if err := repository.GetDB().Model(&repository.Application{}).Pluck("id", &appIDs).Error; err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to load the applications")
 	}
 	exists := make(map[uint]bool, len(appIDs))
 	for _, id := range appIDs {
@@ -160,7 +160,7 @@ var changes = live.NewBroadcast()
 // update changes columns of a backup's record.
 func update(b *repository.Backup, columns map[string]any) {
 	if err := repository.GetDB().Model(b).Updates(columns).Error; err != nil {
-		log.Printf("[backup] Failed to update the record of backup %d: %v", b.ID, err)
+		errs.Log(fmt.Sprintf("[backup] Failed to update the record of backup %d:", b.ID), err)
 	}
 	changes.Notify()
 }
@@ -203,7 +203,7 @@ func watch(appID uint) live.Source {
 		defer unsubscribe()
 		for {
 			if views, err := list(appID); err != nil {
-				log.Printf("[backup] %v", err)
+				errs.Log("[backup]", err)
 			} else {
 				publish(views)
 			}

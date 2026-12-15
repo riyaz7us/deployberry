@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
 
@@ -86,7 +87,8 @@ func run(steps ...func() StepResult) ([]StepResult, error) {
 		r := step()
 		results = append(results, r)
 		if r.Error != "" {
-			return results, fmt.Errorf("%s: %s", r.Label, r.Error)
+			// The step's output is in the results, which the UI shows
+			return results, errs.Newf("%s failed: %s", r.Label, r.Error)
 		}
 	}
 	return results, nil
@@ -132,7 +134,7 @@ func publishSaved(steps []StepResult) ([]StepResult, error) {
 	res := deploySavedSites()
 	steps = append(steps, res)
 	if res.Error != "" {
-		return steps, fmt.Errorf("Caddy is running, but some domains could not be published: %s", res.Error)
+		return steps, errs.Newf("Caddy is running, but some domains could not be published: %s", res.Error)
 	}
 	return steps, nil
 }
@@ -154,7 +156,7 @@ func CaddyAction(action string) ([]StepResult, error) {
 		_ = runStep("Stop Caddy", "systemctl", "disable", "--now", "caddy")
 		steps, err = run(func() StepResult { return runStep("Uninstall Caddy", "bash", "-c", caddyUninstallScript) })
 	default:
-		return nil, fmt.Errorf("unknown action %q", action)
+		return nil, errs.Newf("Unknown action %q", action)
 	}
 	if err != nil {
 		return steps, err

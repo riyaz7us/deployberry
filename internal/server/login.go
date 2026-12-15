@@ -2,10 +2,12 @@ package server
 
 import (
 	"errors"
-	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -21,7 +23,7 @@ type LoginData struct {
 func Login(c *gin.Context) {
 	var login LoginData
 	if err := c.ShouldBindJSON(&login); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input"})
+		errs.Fail(c, http.StatusBadRequest, "Invalid input")
 		return
 	}
 
@@ -31,22 +33,22 @@ func Login(c *gin.Context) {
 	err := db.Where("username = ?", login.Username).First(&user).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid username or password"})
+			errs.Fail(c, http.StatusUnauthorized, "Invalid username or password")
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+			errs.RespondPublic(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to look up the user"))
 		}
 		return
 	}
 
 	if user.Password == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid username or password"})
+		errs.Fail(c, http.StatusUnauthorized, "Invalid username or password")
 		return
 	}
 
 	// Compare the provided password with the stored hash
 	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(login.Password))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid username or password"})
+		errs.Fail(c, http.StatusUnauthorized, "Invalid username or password")
 		return
 	}
 
@@ -64,23 +66,29 @@ func Login(c *gin.Context) {
 
 	// Get JWT secret from environment first, then fallback to database
 	secretStr := os.Getenv("JWT_SECRET")
+	var secretErr error
 	if secretStr == "" {
 		db = repository.GetDB()
 		var jwtSecret repository.Config
-		err = db.Where("key = ?", "jwt_secret").First(&jwtSecret).Error
-		if err == nil {
+		secretErr = db.Where("key = ?", "jwt_secret").First(&jwtSecret).Error
+		if secretErr == nil {
 			secretStr = jwtSecret.Value
 		}
 	}
 
 	if secretStr == "" {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get JWT secret"})
+		// The cause is the database's error only: the secret itself never goes into the answer
+		if secretErr != nil {
+			errs.RespondPublic(c, http.StatusInternalServerError, errs.Wrap(secretErr, "Failed to get the JWT secret"))
+		} else {
+			errs.RespondPublic(c, http.StatusInternalServerError, errs.New("Failed to get the JWT secret"))
+		}
 		return
 	}
 
 	tokenString, err := token.SignedString([]byte(secretStr))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		errs.RespondPublic(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to generate the token"))
 		return
 	}
 
@@ -93,7 +101,7 @@ func Login(c *gin.Context) {
 func LoggedIn(c *gin.Context) {
 	username, exists := c.Get("username")
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
+		errs.Fail(c, http.StatusUnauthorized, "Not authenticated")
 		return
 	}
 

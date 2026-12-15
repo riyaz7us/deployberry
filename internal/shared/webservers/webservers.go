@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
@@ -32,11 +33,11 @@ func ValidDomain(domain string) bool {
 // Validate rejects values that could escape the config directory or inject Caddyfile directives.
 func (cfg WebConfig) Validate() error {
 	if !ValidDomain(cfg.Domain) {
-		return fmt.Errorf("invalid domain %q", cfg.Domain)
+		return errs.Newf("Invalid domain %q", cfg.Domain)
 	}
 	for _, v := range []string{cfg.RootPath, cfg.ReverseProxyURL, cfg.PHPVersion} {
 		if strings.ContainsAny(v, "{}\n\r\t #") {
-			return fmt.Errorf("invalid value %q: spaces, braces and # are not allowed", v)
+			return errs.Newf("Invalid value %q: spaces, braces and # are not allowed", v)
 		}
 	}
 	return nil
@@ -105,7 +106,7 @@ func DeleteWebConfigInternal(domain string) {
 // SaveWebConfig stores the configuration in the database and in the local config directory.
 func SaveWebConfig(cfg WebConfig) error {
 	if err := os.MkdirAll(globals.WEBCONFIGS_DIR, 0755); err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to create the directory %s", globals.WEBCONFIGS_DIR)
 	}
 	caddyConfig, err := GenerateCaddyConfig(cfg)
 	if err != nil {
@@ -123,16 +124,18 @@ func SaveWebConfig(cfg WebConfig) error {
 	record.EnableCache = cfg.EnableCache
 	record.WebServer = "caddy"
 	if err := db.Save(&record).Error; err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to save the configuration of %s", cfg.Domain)
 	}
 
-	return os.WriteFile(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, cfg.Domain), []byte(caddyConfig), 0644)
+	path := fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, cfg.Domain)
+	return errs.Wrapf(os.WriteFile(path, []byte(caddyConfig), 0644), "Failed to write %s", path)
 }
 
 func reloadCaddy() error {
 	res := runStep("Reload Caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
 	if res.Error != "" {
-		return fmt.Errorf("Caddy rejected the configuration: %s\n%s", res.Error, res.Output)
+		// Caddy's output says what is wrong with the configuration
+		return errs.Newf("Caddy rejected the configuration: %s\n%s", res.Error, res.Output)
 	}
 	return nil
 }

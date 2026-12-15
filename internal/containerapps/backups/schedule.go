@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"regexp"
 	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
 	"github.com/gin-gonic/gin"
@@ -77,7 +77,7 @@ func runSchedules() {
 func startDue(now time.Time) {
 	var due []repository.BackupSchedule
 	if err := repository.GetDB().Where("enabled = ?", true).Find(&due).Error; err != nil {
-		log.Printf("[backup] Failed to load the schedules: %v", err)
+		errs.Log("[backup] Failed to load the schedules:", err)
 		return
 	}
 	// Not in SQL: SQLite stores times as text, which sorts wrongly when the time zone's offset changes
@@ -92,7 +92,7 @@ func startDue(now time.Time) {
 	}
 	for i := range due {
 		if err := startScheduled(&due[i], now); err != nil {
-			log.Printf("[backup] Schedule of application %d: %v", due[i].ApplicationID, err)
+			errs.Log(fmt.Sprintf("[backup] Schedule of application %d:", due[i].ApplicationID), err)
 		}
 	}
 }
@@ -106,10 +106,10 @@ func startScheduled(s *repository.BackupSchedule, now time.Time) error {
 	var app repository.Application
 	err := repository.GetDB().Where("id = ?", s.ApplicationID).First(&app).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return repository.GetDB().Delete(s).Error
+		return errs.Wrap(repository.GetDB().Delete(s).Error, "Failed to delete the schedule of a deleted app")
 	}
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to load the app")
 	}
 	schedule, err := parseCron(s.Cron)
 	if err != nil {
@@ -119,7 +119,7 @@ func startScheduled(s *repository.BackupSchedule, now time.Time) error {
 	// Saved first: a backup that cannot even be started must not be tried again every few seconds
 	next := schedule.Next(now)
 	if err := repository.GetDB().Model(s).Updates(map[string]any{"last_run_at": now, "next_run_at": next}).Error; err != nil {
-		return err
+		return errs.Wrap(err, "Failed to save the next run of the schedule")
 	}
 	_, err = queueBackup(app, triggerScheduled, s.StopApp)
 	return err
@@ -135,7 +135,7 @@ func retryUploads(ctx context.Context) {
 	var failed []repository.Backup
 	if err := repository.GetDB().Where("status = ? AND remote_status = ? AND local_snapshot <> ''", statusCompleted, statusFailed).
 		Order("id").Find(&failed).Error; err != nil {
-		log.Printf("[backup] %v", err)
+		errs.Log("[backup]", err)
 		return
 	}
 	for i := range failed {
@@ -186,11 +186,11 @@ func findSchedule(appID uint) (*repository.BackupSchedule, error) {
 func loadContainerApp(c *gin.Context) (*repository.Application, bool) {
 	var app repository.Application
 	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
-		fail(c, http.StatusNotFound, "Application not found")
+		errs.Fail(c, http.StatusNotFound, "Application not found")
 		return nil, false
 	}
 	if app.Language != "docker" {
-		fail(c, http.StatusBadRequest, "Only container apps can be backed up")
+		errs.Fail(c, http.StatusBadRequest, "Only container apps can be backed up")
 		return nil, false
 	}
 	return &app, true
@@ -203,7 +203,7 @@ func getSchedule(c *gin.Context) {
 	}
 	s, err := findSchedule(app.ID)
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	respondSchedule(c, s)
@@ -214,7 +214,7 @@ func getSchedule(c *gin.Context) {
 func respondSchedule(c *gin.Context, s *repository.BackupSchedule) {
 	config, err := loadSettings()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	view := defaultSchedule()
@@ -234,7 +234,7 @@ func putSchedule(c *gin.Context) {
 	}
 	var req scheduleView
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	schedule, err := parseCron(req.Cron)
@@ -242,7 +242,7 @@ func putSchedule(c *gin.Context) {
 		err = errors.Join(checkRetention(req.KeepLocal), checkRetention(req.KeepRemote))
 	}
 	if err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -250,7 +250,7 @@ func putSchedule(c *gin.Context) {
 	defer starting.Unlock()
 	s, err := findSchedule(app.ID)
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	next := schedule.Next(time.Now())
@@ -258,7 +258,7 @@ func putSchedule(c *gin.Context) {
 	s.Enabled, s.Cron, s.StopApp, s.KeepLocal, s.KeepRemote = req.Enabled, req.Cron, req.StopApp, req.KeepLocal, req.KeepRemote
 	s.NextRunAt = &next
 	if err := repository.GetDB().Save(s).Error; err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	respondSchedule(c, s)
@@ -273,7 +273,7 @@ func listSchedules(c *gin.Context) {
 		db.Where("language = ?", "docker").Order("title").Find(&apps).Error,
 		db.Find(&schedules).Error,
 	); err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	byApp := make(map[uint]*scheduleView, len(schedules))

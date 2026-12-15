@@ -1,4 +1,7 @@
 export default defineNuxtPlugin((nuxtApp) => {
+  // useSnackbar() uses inject(), so outside a component it needs the app's context
+  const notify = (message) => nuxtApp.vueApp.runWithContext(() => useSnackbar().add(message));
+
   //Get logged In User
   let getUser = () => {
     let token = localStorage.getItem("token");
@@ -6,7 +9,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       //console.log("No Token");
       return false;
     }
-    return nuxtApp.$axiosApi.get("/logged-in").then(
+    return nuxtApp.$api.get("/logged-in").then(
       (res) => {
         useAuthStore().setUser(res.data);
         return true;
@@ -42,7 +45,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   //Login User
   let login = (user, pass) => {
     return new Promise((resolve, reject) => {
-      nuxtApp.$axiosApi
+      nuxtApp.$api
         .post("/login", {
           username: user,
           password: pass,
@@ -56,11 +59,10 @@ export default defineNuxtPlugin((nuxtApp) => {
           },
           (err) => {
             reject(createError("Error Logging In: " + err));
-            if (err.response?.status === 401) {
-              useToaster("Please Recheck Your E-Mail & Password!", "bg-red-500");
-            } else {
-              useToaster("An Error Occured!", "bg-red-500");
-            }
+            notify({
+              type: "error",
+              text: err.response?.status === 401 ? "Please check your username and password." : "Could not log in. Please try again.",
+            });
           },
         );
     });
@@ -69,7 +71,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     navigateTo("/login");
     localStorage.removeItem("token");
     useAuthStore().setUser(null);
-    useNuxtApp().$bus.$emit("toaster", ["Logged Out!", "info"]);
+    notify({ type: "info", text: "Logged out" });
   };
   return {
     provide: {

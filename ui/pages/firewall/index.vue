@@ -341,7 +341,7 @@ const filteredRules = computed(() => {
 })
 
 const loadStatus = () => {
-  useNuxtApp().$axiosApi.get('/firewall/status')
+  useNuxtApp().$api.get('/firewall/status')
     .then((res) => {
       if (res.data.success) {
         status.value = res.data
@@ -354,7 +354,7 @@ const loadStatus = () => {
 
 const loadRules = () => {
   loading.value = true
-  useNuxtApp().$axiosApi.get('/firewall/rules')
+  useNuxtApp().$api.get('/firewall/rules')
     .then((res) => {
       if (res.data.success) {
         rules.value = res.data.rules || []
@@ -381,7 +381,7 @@ const openEnableModal = () => {
 const confirmEnableFirewall = () => {
   actionLoading.value = true
   const portsToEnable = Array.from(new Set(['7717', ...selectedPorts.value]))
-  useNuxtApp().$axiosApi.post('/firewall/enable', { ports: portsToEnable })
+  useNuxtApp().$api.post('/firewall/enable', { ports: portsToEnable })
     .then((res) => {
       if (res.data.success) {
         snackbar.add({ type: 'success', text: 'Firewall enabled successfully' })
@@ -390,7 +390,7 @@ const confirmEnableFirewall = () => {
       }
     })
     .catch((err) => {
-      const errRes = useNuxtApp().$axiosApi.getError(err)
+      const errRes = useNuxtApp().$api.getError(err)
       snackbar.add({ type: 'error', text: errRes.message || 'Failed to enable firewall' })
     })
     .finally(() => {
@@ -405,7 +405,7 @@ const toggleFirewall = (enable) => {
   }
 
   actionLoading.value = true
-  useNuxtApp().$axiosApi.post('/firewall/disable')
+  useNuxtApp().$api.post('/firewall/disable')
     .then((res) => {
       if (res.data.success) {
         snackbar.add({ type: 'success', text: 'Firewall disabled' })
@@ -413,7 +413,7 @@ const toggleFirewall = (enable) => {
       }
     })
     .catch((err) => {
-      const errRes = useNuxtApp().$axiosApi.getError(err)
+      const errRes = useNuxtApp().$api.getError(err)
       snackbar.add({ type: 'error', text: errRes.message || 'Failed to disable firewall' })
     })
     .finally(() => {
@@ -443,7 +443,7 @@ const resetForm = () => {
 const submitRule = () => {
   if (!newRule.value.port) return
   addLoading.value = true
-  useNuxtApp().$axiosApi.post('/firewall/rule/add', newRule.value)
+  useNuxtApp().$api.post('/firewall/rule/add', newRule.value)
     .then((res) => {
       if (res.data.success) {
         snackbar.add({ type: 'success', text: `Rule for port ${newRule.value.port} added` })
@@ -452,7 +452,7 @@ const submitRule = () => {
       }
     })
     .catch((err) => {
-      const errRes = useNuxtApp().$axiosApi.getError(err)
+      const errRes = useNuxtApp().$api.getError(err)
       snackbar.add({ type: 'error', text: errRes.message || 'Failed to add firewall rule' })
     })
     .finally(() => {
@@ -467,7 +467,7 @@ const confirmDeleteRule = (rule) => {
 
 const deleteRule = (rule) => {
   deleteLoadingId.value = rule.id
-  useNuxtApp().$axiosApi.post('/firewall/rule/delete', rule)
+  useNuxtApp().$api.post('/firewall/rule/delete', rule)
     .then((res) => {
       if (res.data.success) {
         snackbar.add({ type: 'success', text: `Rule #${rule.id || rule.port} deleted` })
@@ -475,7 +475,7 @@ const deleteRule = (rule) => {
       }
     })
     .catch((err) => {
-      const errRes = useNuxtApp().$axiosApi.getError(err)
+      const errRes = useNuxtApp().$api.getError(err)
       snackbar.add({ type: 'error', text: errRes.message || 'Failed to delete rule' })
     })
     .finally(() => {

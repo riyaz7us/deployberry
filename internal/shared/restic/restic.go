@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 )
 
@@ -32,8 +33,8 @@ const (
 )
 
 var (
-	ErrWrongPassword = errors.New("the repository exists, but belongs to another recovery key")
-	errNoRepository  = errors.New("the repository does not exist")
+	ErrWrongPassword = errors.New("The repository exists, but belongs to another recovery key")
+	errNoRepository  = errors.New("The repository does not exist")
 )
 
 // Summary describes a new snapshot.
@@ -92,19 +93,47 @@ func resticError(err error, stderr string) error {
 	if err == nil {
 		return nil
 	}
+	message := readableError(stderr)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		switch exit.ExitCode() {
 		case exitNoRepository:
-			return errNoRepository
+			return errs.Wrap(&exitError{err: err, output: message, meaning: errNoRepository}, errNoRepository.Error())
 		case exitWrongPassword:
-			return ErrWrongPassword
+			return errs.Wrap(&exitError{err: err, output: message, meaning: ErrWrongPassword}, ErrWrongPassword.Error())
 		}
 	}
-	if message := readableError(stderr); message != "" {
-		return fmt.Errorf("%s: %w", message, err)
+	// restic's own message explains the failure, so it is the message for the user
+	if message != "" {
+		return errs.Wrap(err, message)
 	}
-	return err
+	return errs.Wrap(err, "Restic failed")
+}
+
+// exitError is a failed restic run whose exit code has a meaning. errors.Is finds the meaning, and
+// the text has restic's output for developers.
+type exitError struct {
+	err     error
+	output  string
+	meaning error
+}
+
+func (e *exitError) Error() string {
+	if e.output == "" {
+		return e.err.Error()
+	}
+	return e.err.Error() + ": " + e.output
+}
+
+func (e *exitError) Unwrap() []error { return []error{e.err, e.meaning} }
+
+// failed names the operation in front of err. Unlike errs.Wrap it keeps restic's reason, such as
+// "no space left on device", in the message for the user.
+func failed(err error, format string, args ...any) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf(format+": %w", append(args, err)...)
 }
 
 // readableError extracts the messages from restic's error output, which is JSON with --json.
@@ -132,7 +161,7 @@ func (r Repo) Ensure(ctx context.Context, like *Repo) error {
 		return err
 	}
 	if err := run(cmd, nil, nil); !errors.Is(err, errNoRepository) {
-		return err
+		return failed(err, "Failed to open the backup repository %s", r.URL)
 	}
 
 	args := []string{"init"}
@@ -145,7 +174,7 @@ func (r Repo) Ensure(ctx context.Context, like *Repo) error {
 	if like != nil {
 		cmd.Env = append(cmd.Env, "RESTIC_FROM_PASSWORD="+like.Password)
 	}
-	return run(cmd, nil, nil)
+	return failed(run(cmd, nil, nil), "Failed to create the backup repository %s", r.URL)
 }
 
 // BackupOptions says what goes into a snapshot.
@@ -210,9 +239,9 @@ func (r Repo) Backup(ctx context.Context, o BackupOptions) (Summary, error) {
 		return summary, nil
 	}
 	if err == nil && summary.SnapshotID == "" {
-		err = errors.New("restic did not report a snapshot")
+		err = errs.New("Restic did not report a snapshot")
 	}
-	return summary, err
+	return summary, failed(err, "Failed to store the snapshot")
 }
 
 // CopyFrom copies a snapshot from another repository and returns its ID in this one. A snapshot that
@@ -224,7 +253,7 @@ func (r Repo) CopyFrom(ctx context.Context, from Repo, snapshotID string) (strin
 	}
 	cmd.Env = append(cmd.Env, "RESTIC_FROM_PASSWORD="+from.Password)
 	if err := run(cmd, nil, nil); err != nil {
-		return "", err
+		return "", failed(err, "Failed to copy snapshot %s to %s", snapshotID, r.URL)
 	}
 
 	if cmd, err = r.command(ctx, "snapshots", "--json"); err != nil {
@@ -232,21 +261,21 @@ func (r Repo) CopyFrom(ctx context.Context, from Repo, snapshotID string) (strin
 	}
 	var output bytes.Buffer
 	if err := run(cmd, func(line []byte) { output.Write(line) }, nil); err != nil {
-		return "", err
+		return "", failed(err, "Failed to list the snapshots of %s", r.URL)
 	}
 	var snapshots []struct {
 		ID       string `json:"id"`
 		Original string `json:"original"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &snapshots); err != nil {
-		return "", err
+		return "", errs.Wrapf(err, "Failed to read the snapshot list of %s", r.URL)
 	}
 	for _, s := range snapshots {
 		if s.Original == snapshotID {
 			return s.ID, nil
 		}
 	}
-	return "", errors.New("the copied snapshot was not found")
+	return "", errs.Newf("The copied snapshot %s was not found in %s", snapshotID, r.URL)
 }
 
 // Restore writes the contents of a folder in the snapshot to target. Owners and modes are restored,
@@ -256,7 +285,7 @@ func (r Repo) Restore(ctx context.Context, snapshotID, folder, target string, pr
 	if err != nil {
 		return err
 	}
-	return run(cmd, func(line []byte) {
+	err = run(cmd, func(line []byte) {
 		var m struct {
 			Type    string  `json:"message_type"`
 			Percent float64 `json:"percent_done"`
@@ -265,16 +294,17 @@ func (r Repo) Restore(ctx context.Context, snapshotID, folder, target string, pr
 			progress(int(m.Percent * 100))
 		}
 	}, nil)
+	return failed(err, "Failed to restore snapshot %s", snapshotID)
 }
 
 // Dump writes one file of the snapshot to w.
 func (r Repo) Dump(ctx context.Context, snapshotID, file string, w io.Writer) error {
-	return r.dump(ctx, w, "dump", snapshotID, file)
+	return failed(r.dump(ctx, w, "dump", snapshotID, file), "Failed to read %s from snapshot %s", file, snapshotID)
 }
 
 // DumpTar writes the whole snapshot to w as a tar archive.
 func (r Repo) DumpTar(ctx context.Context, snapshotID string, w io.Writer) error {
-	return r.dump(ctx, w, "dump", "--archive", "tar", snapshotID, "/")
+	return failed(r.dump(ctx, w, "dump", "--archive", "tar", snapshotID, "/"), "Failed to read snapshot %s", snapshotID)
 }
 
 func (r Repo) dump(ctx context.Context, w io.Writer, args ...string) error {
@@ -296,20 +326,20 @@ func (r Repo) Forget(ctx context.Context, snapshotIDs ...string) error {
 		return err
 	}
 	if err := run(cmd, nil, nil); err != nil {
-		return err
+		return failed(err, "Failed to unlock the backup repository %s", r.URL)
 	}
 	for _, id := range snapshotIDs {
 		if cmd, err = r.command(ctx, "forget", id); err != nil {
 			return err
 		}
 		if err := run(cmd, nil, nil); err != nil && !strings.Contains(err.Error(), "no matching ID found") {
-			return err
+			return failed(err, "Failed to delete snapshot %s", id)
 		}
 	}
 	if cmd, err = r.command(ctx, "prune"); err != nil {
 		return err
 	}
-	return run(cmd, nil, nil)
+	return failed(run(cmd, nil, nil), "Failed to free the space of deleted snapshots in %s", r.URL)
 }
 
 // escapePattern makes an exclude pattern match a path literally.

@@ -9,6 +9,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 )
 
 // GitOperation represents a git operation request
@@ -75,11 +77,12 @@ func ExecGit(dir string, args ...string) (string, error) {
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if err != nil {
+		// Git's own output says what went wrong, so it is the message for the user
 		errOutput := strings.TrimSpace(stderr.String())
 		if errOutput != "" {
-			return strings.TrimSpace(stdout.String()), fmt.Errorf("%s", errOutput)
+			return strings.TrimSpace(stdout.String()), errs.New(errOutput)
 		}
-		return strings.TrimSpace(stdout.String()), err
+		return strings.TrimSpace(stdout.String()), errs.Wrapf(err, "Failed to run git %s", strings.Join(args, " "))
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -91,12 +94,13 @@ func FormatGitAuthError(err error, output string) error {
 		strings.Contains(outStr, "Authentication failed") ||
 		strings.Contains(outStr, "Permission denied (publickey)") ||
 		strings.Contains(outStr, "could not read Username") {
-		return fmt.Errorf("git authentication failed: please ensure your Deployberry SSH Key is added to your Git provider or check repository URL")
+		// The advice is the message for the user; git's output stays in the cause
+		return errs.Wrap(errs.New(outStr), "Git authentication failed: please ensure your Deployberry SSH Key is added to your Git provider or check repository URL")
 	}
 	if outStr != "" {
-		return fmt.Errorf("%s", outStr)
+		return errs.Wrap(err, outStr)
 	}
-	return err
+	return errs.Wrap(err, "Failed to run git")
 }
 
 // GitClone performs a clone operation for permanent repository deployments
@@ -128,7 +132,7 @@ func GitClone(opts GitCloneOptions) error {
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if opts.Context != nil && opts.Context.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("git clone timed out. Please check repository access or network connectivity")
+			return errs.Wrap(opts.Context.Err(), "Git clone timed out. Please check repository access or network connectivity")
 		}
 		return FormatGitAuthError(err, string(output))
 	}
@@ -140,7 +144,7 @@ func GitClone(opts GitCloneOptions) error {
 func GitCloneTemp(ctx context.Context, repo, branch string) (string, func(), error) {
 	tempDir, err := os.MkdirTemp("", "deployberry-git-*")
 	if err != nil {
-		return "", func() {}, fmt.Errorf("failed to create temporary workspace: %w", err)
+		return "", func() {}, errs.Wrap(err, "Failed to create a temporary workspace for the clone")
 	}
 
 	cleanup := func() {
@@ -171,7 +175,7 @@ func GetGitRepoStatus(path string) (GitStatus, error) {
 	}
 
 	if !PathExists(path) {
-		return status, fmt.Errorf("path does not exist")
+		return status, errs.Newf("Path %s does not exist", path)
 	}
 
 	// Check if it's a git repository

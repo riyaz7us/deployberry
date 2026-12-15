@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/riyaz7us/deployberry/internal/containerapps"
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/restic"
 )
@@ -33,7 +33,7 @@ func queueRestore(b *repository.Backup, safetyBackup bool) {
 		}
 		progress.set(b.ID, "")
 		if err != nil {
-			log.Printf("[backup] Restore of %s: %v", b.AppName, err)
+			errs.Log("[backup] Restore of "+b.AppName+":", err)
 			update(b, map[string]any{"restore_status": statusFailed, "restore_error": err.Error()})
 		} else {
 			update(b, map[string]any{"restore_status": statusCompleted, "restored_at": time.Now()})
@@ -47,7 +47,7 @@ func queueRestore(b *repository.Backup, safetyBackup bool) {
 func restoreLocked(ctx context.Context, b *repository.Backup, safetyBackup bool) (safety *repository.Backup, err error) {
 	var app repository.Application
 	if err := repository.GetDB().Where("id = ?", b.ApplicationID).First(&app).Error; err != nil {
-		return nil, fmt.Errorf("failed to load the app: %w", err)
+		return nil, errs.Wrap(err, "Failed to load the app")
 	}
 	repo, snapshot, err := stored(b)
 	if err != nil {
@@ -65,7 +65,7 @@ func restoreLocked(ctx context.Context, b *repository.Backup, safetyBackup bool)
 
 	err = restore(ctx, b, &app, repo, snapshot)
 	if refreshErr := containerapps.RefreshStatus(&app); refreshErr != nil {
-		log.Printf("[backup] %s: %v", app.Title, refreshErr)
+		errs.Log("[backup] "+app.Title+":", refreshErr)
 	}
 	return safety, err
 }
@@ -97,7 +97,7 @@ func readManifest(ctx context.Context, repo restic.Repo, snapshot string, app *r
 	}
 	m := new(manifest)
 	if err := json.Unmarshal(data.Bytes(), m); err != nil {
-		return nil, fmt.Errorf("failed to read the backup: %w", err)
+		return nil, errs.Wrap(err, "Failed to decode the backup manifest")
 	}
 	if m.Version != manifestVersion {
 		return nil, fmt.Errorf("the backup was made by another version of the panel (format %d)", m.Version)
@@ -136,11 +136,11 @@ func restore(ctx context.Context, b *repository.Backup, app *repository.Applicat
 	// The app still runs while its folder is unpacked, which also shows whether the backup is readable
 	incoming := app.Path + restoringSuffix
 	if err := os.RemoveAll(incoming); err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to clear %s", incoming)
 	}
 	defer os.RemoveAll(incoming)
 	if err := os.Mkdir(incoming, 0700); err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to create %s", incoming)
 	}
 	if err := repo.Restore(ctx, snapshot, app.Path, incoming, progress.percent(b.ID, "Restoring the app's folder")); err != nil {
 		return fmt.Errorf("failed to restore the app's folder: %w", err)
@@ -178,7 +178,7 @@ func restore(ctx context.Context, b *repository.Backup, app *repository.Applicat
 		return err
 	}
 	if err := os.Rename(incoming, app.Path); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to move the restored folder into place")
 	}
 
 	// The containers are created but not started, to find out where their volumes are
@@ -204,7 +204,7 @@ func restore(ctx context.Context, b *repository.Backup, app *repository.Applicat
 			return err
 		}
 		if err := os.Mkdir(target, 0700); err != nil {
-			return err
+			return errs.Wrapf(err, "Failed to create the volume folder %s", target)
 		}
 		step := fmt.Sprintf("Restoring %s of %s", v.Mounts[0].Path, v.Mounts[0].Service)
 		if err := repo.Restore(ctx, snapshot, v.Path, target, progress.percent(b.ID, step)); err != nil {
@@ -254,13 +254,13 @@ func restoreDatabase(ctx context.Context, b *repository.Backup, app *repository.
 		}
 		info, err := os.Lstat(target)
 		if err != nil {
-			return err
+			return errs.Wrapf(err, "Failed to read the volume folder %s", target)
 		}
 		if err := j.replace(target); err != nil {
 			return err
 		}
 		if err := os.Mkdir(target, 0700); err != nil {
-			return err
+			return errs.Wrapf(err, "Failed to create the volume folder %s", target)
 		}
 		if err := ownerOf(info).apply(target); err != nil {
 			return err
@@ -302,7 +302,8 @@ func findVolume(containers []*docker.Container, points []mountPoint) (string, er
 }
 
 func (o ownership) apply(path string) error {
-	return errors.Join(os.Lchown(path, o.UID, o.GID), os.Chmod(path, o.Mode)) // in this order: chown can reset mode bits
+	// In this order: chown can reset mode bits
+	return errs.Wrapf(errors.Join(os.Lchown(path, o.UID, o.GID), os.Chmod(path, o.Mode)), "Failed to set the owner of %s", path)
 }
 
 // restoreRecords puts back the settings that the next update of the app uses.
@@ -311,10 +312,10 @@ func restoreRecords(app *repository.Application, m *manifest) error {
 	if err := db.Model(&repository.Application{}).Where("id = ?", app.ID).Updates(map[string]any{
 		"variables": m.App.Variables, "deploy_method": m.App.DeployMethod, "version": m.App.Version,
 	}).Error; err != nil {
-		return err
+		return errs.Wrap(err, "Failed to restore the app's settings")
 	}
-	return db.Model(&repository.ContainerApp{}).Where("application_id = ?", app.ID).Updates(map[string]any{
+	return errs.Wrap(db.Model(&repository.ContainerApp{}).Where("application_id = ?", app.ID).Updates(map[string]any{
 		"compose_file": m.ContainerApp.ComposeFile, "container_name": m.ContainerApp.ContainerName,
 		"git_repo": m.ContainerApp.GitRepo, "git_branch": m.ContainerApp.GitBranch, "settings_saved": m.SettingsSaved,
-	}).Error
+	}).Error, "Failed to restore the app's container settings")
 }

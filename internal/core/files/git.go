@@ -2,6 +2,8 @@ package files
 
 import (
 	"net/http"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/files"
 
 	"github.com/gin-gonic/gin"
@@ -11,7 +13,7 @@ import (
 func ExecuteGitOperation(c *gin.Context) {
 	var op files.GitOperation
 	if err := c.ShouldBindJSON(&op); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -39,7 +41,7 @@ func ExecuteGitOperation(c *gin.Context) {
 	case "checkout":
 		result = files.GitCheckout(op)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Unknown git action"})
+		errs.Fail(c, http.StatusBadRequest, "Unknown git action")
 		return
 	}
 
@@ -54,16 +56,13 @@ func ExecuteGitOperation(c *gin.Context) {
 func GetGitStatus(c *gin.Context) {
 	path := c.Query("path")
 	if path == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Path is required"})
+		errs.Fail(c, http.StatusBadRequest, "Path is required")
 		return
 	}
 
 	status, err := files.GetGitRepoStatus(path)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"error":   err.Error(),
-		})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 

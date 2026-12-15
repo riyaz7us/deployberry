@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/live"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
@@ -51,22 +52,18 @@ func RegisterRoutes(r *gin.Engine, api *gin.RouterGroup) {
 	r.GET("/api/backup-downloads/:token", download)
 }
 
-func fail(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"success": false, "error": message})
-}
-
 func listHandler(c *gin.Context) {
 	var appID uint64
 	if arg := c.Query("app_id"); arg != "" {
 		var err error
 		if appID, err = strconv.ParseUint(arg, 10, 32); err != nil {
-			fail(c, http.StatusBadRequest, "Invalid application ID")
+			errs.Fail(c, http.StatusBadRequest, "Invalid application ID")
 			return
 		}
 	}
 	views, err := list(uint(appID))
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
@@ -96,7 +93,7 @@ func bind(c *gin.Context, req any) bool {
 		return true
 	}
 	if err := c.ShouldBindJSON(req); err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+		errs.Respond(c, http.StatusBadRequest, err)
 		return false
 	}
 	return true
@@ -117,12 +114,12 @@ func createHandler(c *gin.Context) {
 	starting.Lock()
 	defer starting.Unlock()
 	if busy(app.ID) {
-		fail(c, http.StatusConflict, busyMessage)
+		errs.Fail(c, http.StatusConflict, busyMessage)
 		return
 	}
 	b, err := queueBackup(*app, triggerManual, req.StopApp)
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusAccepted, gin.H{"success": true, "message": "Backup started", "id": b.ID})
@@ -132,11 +129,11 @@ func createHandler(c *gin.Context) {
 func loadBackup(c *gin.Context, completed bool) (*repository.Backup, bool) {
 	b := new(repository.Backup)
 	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(b).Error; err != nil {
-		fail(c, http.StatusNotFound, "Backup not found")
+		errs.Fail(c, http.StatusNotFound, "Backup not found")
 		return nil, false
 	}
 	if completed && b.Status != statusCompleted {
-		fail(c, http.StatusConflict, "The backup is not complete")
+		errs.Fail(c, http.StatusConflict, "The backup is not complete")
 		return nil, false
 	}
 	return b, true
@@ -158,11 +155,11 @@ func restoreHandler(c *gin.Context) {
 	var count int64
 	repository.GetDB().Model(&repository.Application{}).Where("id = ?", b.ApplicationID).Count(&count)
 	if count == 0 {
-		fail(c, http.StatusConflict, "The application was deleted. Its backup can be downloaded, but not restored.")
+		errs.Fail(c, http.StatusConflict, "The application was deleted. Its backup can be downloaded, but not restored.")
 		return
 	}
 	if busy(b.ApplicationID) {
-		fail(c, http.StatusConflict, busyMessage)
+		errs.Fail(c, http.StatusConflict, busyMessage)
 		return
 	}
 	queueRestore(b, req.SafetyBackup == nil || *req.SafetyBackup)
@@ -178,18 +175,18 @@ func uploadHandler(c *gin.Context) {
 	}
 	config, err := loadSettings()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	switch {
 	case !config.S3.Enabled:
-		fail(c, http.StatusConflict, "S3 storage is turned off")
+		errs.Fail(c, http.StatusConflict, "S3 storage is turned off")
 		return
 	case b.LocalSnapshot == "":
-		fail(c, http.StatusConflict, "The backup is not stored on this server")
+		errs.Fail(c, http.StatusConflict, "The backup is not stored on this server")
 		return
 	case isActive(b.RemoteStatus):
-		fail(c, http.StatusConflict, "The backup is already being copied")
+		errs.Fail(c, http.StatusConflict, "The backup is already being copied")
 		return
 	}
 	update(b, map[string]any{"remote_status": statusQueued, "remote_error": ""})
@@ -205,19 +202,19 @@ func deleteHandler(c *gin.Context) {
 		return
 	}
 	if isActive(b.Status) || isActive(b.RemoteStatus) || isActive(b.RestoreStatus) {
-		fail(c, http.StatusConflict, "The backup is in use")
+		errs.Fail(c, http.StatusConflict, "The backup is in use")
 		return
 	}
 	previous := b.Status
 	update(b, map[string]any{"status": statusDeleting, "error": ""})
 	runJob(func(ctx context.Context) {
 		if err := deleteSnapshots(ctx, b); err != nil {
-			log.Printf("[backup] Failed to delete backup %d: %v", b.ID, err)
+			errs.Log(fmt.Sprintf("[backup] Failed to delete backup %d:", b.ID), err)
 			update(b, map[string]any{"status": previous, "error": "Failed to delete: " + err.Error()})
 			return
 		}
 		if err := repository.GetDB().Delete(b).Error; err != nil {
-			log.Printf("[backup] %v", err)
+			errs.Log("[backup]", err)
 		}
 		changes.Notify()
 	})
@@ -253,7 +250,7 @@ func deleteSnapshots(ctx context.Context, b *repository.Backup) error {
 func getSettings(c *gin.Context) {
 	config, err := loadSettings()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	hasSecret := config.S3.SecretKey != ""
@@ -268,12 +265,12 @@ func getSettings(c *gin.Context) {
 func putSettings(c *gin.Context) {
 	var config settings
 	if err := c.ShouldBindJSON(&config); err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	saved, err := loadSettings()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	// Only for the same storage: the saved secret is not for any other server
@@ -281,7 +278,7 @@ func putSettings(c *gin.Context) {
 		config.S3.SecretKey = saved.S3.SecretKey
 	}
 	if err := config.normalize(); err != nil {
-		fail(c, http.StatusBadRequest, err.Error())
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -292,11 +289,11 @@ func putSettings(c *gin.Context) {
 		err = connect(ctx, *remote, local)
 	}
 	if err != nil {
-		fail(c, http.StatusBadRequest, "The settings were not saved: "+err.Error())
+		errs.Respond(c, http.StatusBadRequest, fmt.Errorf("The settings were not saved: %w", err))
 		return
 	}
 	if err := config.save(); err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Backup settings saved"})
@@ -305,7 +302,7 @@ func putSettings(c *gin.Context) {
 func getRecoveryKey(c *gin.Context) {
 	key, err := password()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
@@ -329,7 +326,7 @@ func downloadLink(c *gin.Context) {
 		return
 	}
 	if _, _, err := stored(b); err != nil {
-		fail(c, http.StatusConflict, err.Error())
+		errs.Respond(c, http.StatusConflict, err)
 		return
 	}
 	token := rand.Text()
@@ -353,13 +350,13 @@ func download(c *gin.Context) {
 	delete(downloads.links, token)
 	downloads.Unlock()
 	if !ok || time.Now().After(target.expires) {
-		fail(c, http.StatusNotFound, "This download link has expired")
+		errs.Fail(c, http.StatusNotFound, "This download link has expired")
 		return
 	}
 	b := target.backup
 	repo, snapshot, err := stored(b)
 	if err != nil {
-		fail(c, http.StatusConflict, err.Error())
+		errs.RespondPublic(c, http.StatusConflict, err) // the link works without a login
 		return
 	}
 
@@ -369,7 +366,7 @@ func download(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	archive, _ := gzip.NewWriterLevel(c.Writer, gzip.BestSpeed)
 	if err := repo.DumpTar(c.Request.Context(), snapshot, archive); err != nil {
-		log.Printf("[backup] Download of backup %d: %v", b.ID, err)
+		errs.Log(fmt.Sprintf("[backup] Download of backup %d:", b.ID), err)
 		abortConnection(c)
 		return
 	}

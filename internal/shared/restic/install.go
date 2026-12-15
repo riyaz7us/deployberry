@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 )
 
@@ -41,7 +42,7 @@ func binary(ctx context.Context) (string, error) {
 	}
 	checksum, ok := checksums[runtime.GOARCH]
 	if !ok {
-		return "", fmt.Errorf("backups are not supported on %s", runtime.GOARCH)
+		return "", errs.Newf("Backups are not supported on %s", runtime.GOARCH)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -49,38 +50,45 @@ func binary(ctx context.Context) (string, error) {
 	url := fmt.Sprintf("https://github.com/restic/restic/releases/download/v%s/restic_%s_linux_%s.bz2", version, version, runtime.GOARCH)
 	program, err := download(ctx, url, checksum)
 	if err != nil {
-		return "", fmt.Errorf("failed to install restic: %w", err)
+		return "", failed(err, "Failed to install restic")
 	}
 
 	if err := os.MkdirAll(globals.TOOLS_DIR, 0755); err != nil {
-		return "", err
+		return "", errs.Wrapf(err, "Failed to create the tools directory %s", globals.TOOLS_DIR)
 	}
 	temp := path + ".new"
 	if err := os.WriteFile(temp, program, 0755); err != nil {
-		return "", errors.Join(err, os.Remove(temp))
+		return "", errs.Wrapf(errors.Join(err, os.Remove(temp)), "Failed to save restic to %s", temp)
 	}
-	return path, os.Rename(temp, path)
+	if err := os.Rename(temp, path); err != nil {
+		return "", errs.Wrapf(err, "Failed to save restic to %s", path)
+	}
+	return path, nil
 }
 
 func download(ctx context.Context, url, checksum string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrapf(err, "Failed to download %s", url)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrapf(err, "Failed to download %s", url)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, errs.Newf("Failed to download %s: %s", url, resp.Status)
 	}
 	packed, err := io.ReadAll(io.LimitReader(resp.Body, 100<<20))
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrapf(err, "Failed to download %s", url)
 	}
 	if sum := sha256.Sum256(packed); hex.EncodeToString(sum[:]) != checksum {
-		return nil, errors.New("the download does not have the expected checksum")
+		return nil, errs.New("The download does not have the expected checksum")
 	}
-	return io.ReadAll(bzip2.NewReader(bytes.NewReader(packed)))
+	program, err := io.ReadAll(bzip2.NewReader(bytes.NewReader(packed)))
+	if err != nil {
+		return nil, errs.Wrapf(err, "Failed to unpack %s", url)
+	}
+	return program, nil
 }

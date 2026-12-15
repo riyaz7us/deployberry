@@ -38,7 +38,7 @@ func InstallDocker() error {
 
 	res := shell.ExecuteCommand(installCmd)
 	if !res.Success {
-		return fmt.Errorf("failed to install Docker: %v\nOutput: %s", res.Error, res.Output)
+		return fmt.Errorf("Failed to install Docker: %w", res.Error)
 	}
 
 	// Enable and start Docker service

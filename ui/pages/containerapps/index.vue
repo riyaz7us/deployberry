@@ -84,7 +84,7 @@ onMounted(async () => {
   try {
     loading.value = true;
     error.value = '';
-    const res = await useNuxtApp().$axiosApi.get("/containerapps/registry");
+    const res = await useNuxtApp().$api.get("/containerapps/registry");
     if (res.data?.success) {
       apps.value = res.data?.apps || [];
     } else {

@@ -77,7 +77,7 @@ const props = defineProps({
 	appId: { type: [String, Number], required: true },
 })
 
-const { $axiosApi } = useNuxtApp()
+const { $api } = useNuxtApp()
 const snackbar = useSnackbar()
 const url = `/applications/${props.appId}/backup-schedule`
 
@@ -114,9 +114,9 @@ const apply = (response) => {
 
 const load = async () => {
 	try {
-		apply(await $axiosApi.get(url))
+		apply(await $api.get(url))
 	} catch (e) {
-		snackbar.add({ type: 'error', text: $axiosApi.getError(e).error })
+		snackbar.add({ type: 'error', text: $api.getError(e).error })
 	}
 }
 
@@ -131,10 +131,10 @@ const save = async (enabled) => {
 	error.value = ''
 	try {
 		const { stop_app, keep_local, keep_remote } = form.value
-		apply(await $axiosApi.put(url, { enabled, cron: enabled ? buildCron(form.value) : saved.value.cron, stop_app, keep_local, keep_remote }))
+		apply(await $api.put(url, { enabled, cron: enabled ? buildCron(form.value) : saved.value.cron, stop_app, keep_local, keep_remote }))
 		form.value = null
 	} catch (e) {
-		error.value = $axiosApi.getError(e).error
+		error.value = $api.getError(e).error
 	} finally {
 		saving.value = false
 	}

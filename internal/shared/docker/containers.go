@@ -3,10 +3,11 @@ package docker
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 )
 
 // Labels that docker compose sets on every container it creates.
@@ -68,7 +69,7 @@ func (c *Client) ComposeContainers(ctx context.Context) ([]ContainerSummary, err
 	query.Set("all", "1")
 	var all []ContainerSummary
 	if err := c.getJSON(ctx, "/containers/json", query, &all); err != nil {
-		return nil, err
+		return nil, failed(err, "Failed to list the containers")
 	}
 	result := make([]ContainerSummary, 0, len(all))
 	for _, container := range all {
@@ -83,7 +84,7 @@ func (c *Client) ComposeContainers(ctx context.Context) ([]ContainerSummary, err
 func (c *Client) Inspect(ctx context.Context, id string) (*Container, error) {
 	var container Container
 	if err := c.getJSON(ctx, "/containers/"+url.PathEscape(id)+"/json", nil, &container); err != nil {
-		return nil, err
+		return nil, failed(err, "Failed to inspect container %s", id)
 	}
 	return &container, nil
 }
@@ -110,7 +111,7 @@ func (c *Client) StateEvents(ctx context.Context, connected func(), handle func(
 		"type": {"container"}, "label": {LabelProject}, "event": stateEvents,
 	}))
 	if err != nil {
-		return err
+		return failed(err, "Failed to follow the Docker events")
 	}
 	defer resp.Body.Close()
 	connected()
@@ -119,7 +120,7 @@ func (c *Client) StateEvents(ctx context.Context, connected func(), handle func(
 	for {
 		var event Event
 		if err := decoder.Decode(&event); err != nil {
-			return errors.Join(errors.New("docker event stream ended"), err)
+			return errs.Wrap(err, "The Docker event stream ended")
 		}
 		handle(event)
 	}
@@ -150,7 +151,7 @@ const LabelAnonymous = "com.docker.volume.anonymous"
 func (c *Client) Volume(ctx context.Context, name string) (*Volume, error) {
 	var volume Volume
 	if err := c.getJSON(ctx, "/volumes/"+url.PathEscape(name), nil, &volume); err != nil {
-		return nil, err
+		return nil, failed(err, "Failed to inspect volume %s", name)
 	}
 	return &volume, nil
 }

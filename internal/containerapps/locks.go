@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -58,7 +60,7 @@ func WaitLockApp(ctx context.Context, id uint, operation string) (unlock func(),
 func lockForRequest(c *gin.Context, id uint, operation string) (unlock func(), ok bool) {
 	unlock, err := LockApp(id, operation)
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusConflict, err)
 		return nil, false
 	}
 	return unlock, true

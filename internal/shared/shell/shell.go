@@ -5,17 +5,19 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"strings"
 	"sync"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/globals"
 )
 
 // BashResult represents the result of a bash command execution
 type BashResult struct {
-	Output   string    `json:"output"`
-	ExitCode int       `json:"exit_code"`
-	Success  bool      `json:"success"`
-	Error    error     `json:"-"`
+	Output   string `json:"output"`
+	ExitCode int    `json:"exit_code"`
+	Success  bool   `json:"success"`
+	Error    error  `json:"-"`
 }
 
 // ExecuteBashOptions contains options for command execution
@@ -91,6 +93,16 @@ func ExecuteBash(command string, isScript bool, options ExecuteBashOptions, args
 	exitCode := 0
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		exitCode = exitErr.ExitCode()
+	}
+
+	// The command's error output usually says why it failed, so it is the message for the user.
+	// The command itself is left out of the message, as it may hold secrets.
+	if err != nil {
+		if errOutput != "" {
+			err = errs.Wrap(err, errOutput)
+		} else {
+			err = errs.Wrap(err, "The command failed")
+		}
 	}
 
 	return BashResult{

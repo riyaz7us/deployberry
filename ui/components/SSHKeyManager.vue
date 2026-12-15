@@ -132,7 +132,7 @@ const loadSSHKey = async () => {
   error.value = ''
 
   try {
-    const response = await useNuxtApp().$axiosApi.get('/git/ssh-key')
+    const response = await useNuxtApp().$api.get('/git/ssh-key')
 
     if (response.data.success) {
       sshKey.value = response.data

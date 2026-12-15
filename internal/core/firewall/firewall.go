@@ -1,21 +1,17 @@
 package firewall
 
 import (
+	"fmt"
 	"net/http"
-	"github.com/riyaz7us/deployberry/internal/shared/firewall"
 	"strings"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/firewall"
 
 	"github.com/gin-gonic/gin"
 )
 
-// Helper functions for standardized JSON responses
-func respondError(c *gin.Context, status int, msg string) {
-	c.JSON(status, gin.H{
-		"success": false,
-		"error":   msg,
-	})
-}
-
+// respondOK sends a successful answer with the given fields
 func respondOK(c *gin.Context, data gin.H) {
 	data["success"] = true
 	c.JSON(http.StatusOK, data)
@@ -25,7 +21,7 @@ func respondOK(c *gin.Context, data gin.H) {
 func GetStatus(c *gin.Context) {
 	status, err := firewall.GetStatus()
 	if err != nil {
-		respondError(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -44,7 +40,7 @@ func Enable(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 
 	if err := firewall.Enable(req.Ports...); err != nil {
-		respondError(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -54,7 +50,7 @@ func Enable(c *gin.Context) {
 // Disable deactivates the firewall engine
 func Disable(c *gin.Context) {
 	if err := firewall.Disable(); err != nil {
-		respondError(c, http.StatusInternalServerError, err.Error())
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -65,11 +61,7 @@ func Disable(c *gin.Context) {
 func ListRules(c *gin.Context) {
 	rules, err := firewall.ListRules()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"error":   err.Error(),
-			"rules":   []firewall.Rule{},
-		})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"rules": []firewall.Rule{}})
 		return
 	}
 
@@ -80,13 +72,13 @@ func ListRules(c *gin.Context) {
 func AddRule(c *gin.Context) {
 	var req firewall.Rule
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondError(c, http.StatusBadRequest, "Invalid rule payload: "+err.Error())
+		errs.Respond(c, http.StatusBadRequest, fmt.Errorf("Invalid rule payload: %w", err))
 		return
 	}
 
 	req.Port = strings.TrimSpace(req.Port)
 	if req.Port == "" {
-		respondError(c, http.StatusBadRequest, "Port parameter is required")
+		errs.Fail(c, http.StatusBadRequest, "Port parameter is required")
 		return
 	}
 
@@ -102,7 +94,7 @@ func AddRule(c *gin.Context) {
 	}
 
 	if err := firewall.AddRule(req); err != nil {
-		respondError(c, http.StatusInternalServerError, "Failed to add rule: "+err.Error())
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to add the rule: %w", err))
 		return
 	}
 
@@ -113,12 +105,12 @@ func AddRule(c *gin.Context) {
 func DeleteRule(c *gin.Context) {
 	var req firewall.Rule
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondError(c, http.StatusBadRequest, "Invalid rule payload: "+err.Error())
+		errs.Respond(c, http.StatusBadRequest, fmt.Errorf("Invalid rule payload: %w", err))
 		return
 	}
 
 	if err := firewall.DeleteRule(req); err != nil {
-		respondError(c, http.StatusInternalServerError, "Failed to delete rule: "+err.Error())
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to delete the rule: %w", err))
 		return
 	}
 

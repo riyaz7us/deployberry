@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
@@ -43,24 +44,24 @@ func (j *journal) file() string {
 
 func (j *journal) save() error {
 	if err := os.MkdirAll(journalDir(), 0700); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to create the journal folder")
 	}
 	data, err := json.Marshal(j)
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to encode the journal")
 	}
 	f, err := os.Create(j.file() + ".new")
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to create the journal")
 	}
 	_, err = f.Write(data)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to write the journal")
 	}
-	return os.Rename(j.file()+".new", j.file())
+	return errs.Wrap(os.Rename(j.file()+".new", j.file()), "Failed to save the journal")
 }
 
-func (j *journal) remove() error { return os.Remove(j.file()) }
+func (j *journal) remove() error { return errs.Wrap(os.Remove(j.file()), "Failed to delete the journal") }
 
 // replace moves a folder aside, so that a new version can take its place.
 func (j *journal) replace(dir string) error {
@@ -71,24 +72,24 @@ func (j *journal) replace(dir string) error {
 	if err := j.save(); err != nil {
 		return err
 	}
-	return os.Rename(dir, dir+asideSuffix)
+	return errs.Wrapf(os.Rename(dir, dir+asideSuffix), "Failed to move %s aside", dir)
 }
 
 // putBack removes the new versions and renames the previous ones back. It can be repeated.
 func (j *journal) putBack() error {
-	var errs []error
+	var failed []error
 	for i := len(j.Replaced) - 1; i >= 0; i-- {
 		dir := j.Replaced[i]
 		if _, err := os.Lstat(dir + asideSuffix); err != nil {
 			continue // not moved yet, or already back
 		}
 		if err := os.RemoveAll(dir); err != nil {
-			errs = append(errs, err)
+			failed = append(failed, err)
 			continue
 		}
-		errs = append(errs, os.Rename(dir+asideSuffix, dir))
+		failed = append(failed, os.Rename(dir+asideSuffix, dir))
 	}
-	return errors.Join(errs...)
+	return errs.Wrap(errors.Join(failed...), "Failed to put back the previous version")
 }
 
 // rollback puts back the previous versions and starts the app if it ran.
@@ -121,11 +122,11 @@ func (j *journal) commit() error {
 func (j *journal) cleanUp() {
 	for _, dir := range j.Replaced {
 		if err := os.RemoveAll(dir + asideSuffix); err != nil {
-			log.Printf("[backup] Failed to delete %s: %v", dir+asideSuffix, err)
+			errs.Log("[backup] Failed to delete "+dir+asideSuffix+":", err)
 		}
 	}
 	if err := j.remove(); err != nil {
-		log.Printf("[backup] %v", err)
+		errs.Log("[backup]", err)
 	}
 }
 
@@ -140,7 +141,7 @@ func recoverInterrupted() {
 			err = json.Unmarshal(data, j)
 		}
 		if err != nil {
-			log.Printf("[backup] %s: %v", file, err)
+			errs.Log("[backup] Failed to read the journal "+file+":", err)
 			continue
 		}
 		unlock, err := containerapps.LockApp(j.AppID, "recovery")
@@ -161,7 +162,7 @@ func (j *journal) recover() {
 	}
 	var app repository.Application
 	if err := repository.GetDB().Where("id = ?", j.AppID).First(&app).Error; err != nil {
-		log.Printf("[backup] The app in %s cannot be recovered: %v", j.AppPath, err)
+		errs.Log("[backup] The app in "+j.AppPath+" cannot be recovered:", errs.Wrap(err, "Failed to load the app"))
 		return
 	}
 	for {
@@ -184,7 +185,7 @@ func (j *journal) recover() {
 		err = j.remove()
 	}
 	if err != nil {
-		log.Printf("[backup] Failed to recover %s: %v", app.Title, err)
+		errs.Log("[backup] Failed to recover "+app.Title+":", err)
 	}
 	_ = containerapps.RefreshStatus(&app)
 }

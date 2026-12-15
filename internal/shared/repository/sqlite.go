@@ -1,13 +1,13 @@
 package repository
 
 import (
-	"fmt"
-	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"log"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -155,12 +155,12 @@ type Retention struct {
 func ensureDBDirectory() error {
 	// Create data directory if it doesn't exist
 	if err := os.MkdirAll(globals.DATA_DIR, 0755); err != nil {
-		return fmt.Errorf("failed to create data directory: %w", err)
+		return errs.Wrapf(err, "Failed to create the data directory %s", globals.DATA_DIR)
 	}
 	// The database holds secrets. Only the panel, which runs as root, needs to read it.
 	// Development data may be on a Windows drive, which has no such modes.
 	if err := os.Chmod(globals.DATA_DIR, 0700); err != nil && !globals.IsDevelopment() {
-		return fmt.Errorf("failed to protect data directory: %w", err)
+		return errs.Wrapf(err, "Failed to protect the data directory %s", globals.DATA_DIR)
 	}
 	return nil
 }
@@ -171,7 +171,7 @@ func initDB() error {
 
 	// Ensure database directory exists
 	if err := ensureDBDirectory(); err != nil {
-		return fmt.Errorf("failed to ensure database directory: %w", err)
+		return err
 	}
 
 	logLevel := logger.Warn
@@ -198,7 +198,7 @@ func initDB() error {
 		Logger: gormLogger,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to connect to database: %w", err)
+		return errs.Wrapf(err, "Failed to open the database %s", globals.DB_PATH)
 	}
 
 	// Configure GORM database connection pooling limits
@@ -220,7 +220,7 @@ func initDB() error {
 		&BackupSchedule{},
 	)
 	if err != nil {
-		return fmt.Errorf("failed to migrate database: %w", err)
+		return errs.Wrap(err, "Failed to migrate the database")
 	}
 
 	return nil
@@ -247,10 +247,10 @@ func Close() error {
 	if db != nil {
 		sqlDB, err := db.DB()
 		if err != nil {
-			return err
+			return errs.Wrap(err, "Failed to get the database connection")
 		}
 		db = nil
-		return sqlDB.Close()
+		return errs.Wrap(sqlDB.Close(), "Failed to close the database")
 	}
 	return nil
 }

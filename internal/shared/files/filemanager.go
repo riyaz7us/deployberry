@@ -5,10 +5,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
-	"strings"
 )
 
 type FileInfo struct {
@@ -22,7 +24,7 @@ type FileInfo struct {
 // ValidatePathAccess checks if a path is allowed to be accessed (read or written)
 func ValidatePathAccess(targetPath string, writeAccess bool) (string, error) {
 	if targetPath == "" {
-		return "", fmt.Errorf("path is empty")
+		return "", errs.New("Path is empty")
 	}
 
 	// Clean path and get absolute representation
@@ -66,7 +68,7 @@ func ValidatePathAccess(targetPath string, writeAccess bool) (string, error) {
 			}
 		}
 		if !allowed {
-			return "", fmt.Errorf("permission denied: path %s is not in allowed write directories", targetPath)
+			return "", errs.Newf("Permission denied: path %s is not in allowed write directories", targetPath)
 		}
 		return absPath, nil
 	}
@@ -82,7 +84,7 @@ func ValidatePathAccess(targetPath string, writeAccess bool) (string, error) {
 	}
 	for _, pattern := range sensitivePatterns {
 		if strings.Contains(absPath, pattern) {
-			return "", fmt.Errorf("permission denied: access to sensitive file %s is blocked", targetPath)
+			return "", errs.Newf("Permission denied: access to sensitive file %s is blocked", targetPath)
 		}
 	}
 
@@ -95,7 +97,7 @@ func ListFiles(path string) ([]FileInfo, error) {
 	}
 	files, err := os.ReadDir(path)
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrapf(err, "Failed to list directory %s", path)
 	}
 
 	var fileList []FileInfo
@@ -117,17 +119,17 @@ func ListFiles(path string) ([]FileInfo, error) {
 
 func DeleteFile(path string) error {
 	if path == "" {
-		return fmt.Errorf("path is required")
+		return errs.New("Path is required")
 	}
-	return os.RemoveAll(path)
+	return errs.Wrapf(os.RemoveAll(path), "Failed to delete %s", path)
 }
 
 func CreateDirectory(path string) error {
 	if path == "" {
-		return fmt.Errorf("path is required")
+		return errs.New("Path is required")
 	}
 	if err := os.Mkdir(path, 0755); err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to create directory %s", path)
 	}
 	EnsureCorrectFileOwnership(path)
 	return nil
@@ -200,13 +202,13 @@ func copyAndDelete(src, dst string) error {
 
 func RenameFile(path, newName, newPath, newOwner, newGroup string) error {
 	if path == "" || newName == "" || newPath == "" {
-		return fmt.Errorf("path, new name, and new path are required")
+		return errs.New("Path, new name, and new path are required")
 	}
 	targetPath := filepath.Join(newPath, newName)
 	if err := os.Rename(path, targetPath); err != nil {
 		// Fallback to copy-and-delete if rename fails (e.g. cross-device link)
 		if err = copyAndDelete(path, targetPath); err != nil {
-			return err
+			return errs.Wrapf(err, "Failed to move %s to %s", path, targetPath)
 		}
 	}
 	if newOwner != "" || newGroup != "" {

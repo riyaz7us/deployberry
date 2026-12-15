@@ -3,12 +3,14 @@ package webservers
 import (
 	"bytes"
 	"fmt"
-	"github.com/riyaz7us/deployberry/internal/shared/shell"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 	"text/template"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/shell"
 )
 
 const CADDY_CONF_DIR = "/etc/caddy/sites"
@@ -36,11 +38,11 @@ const caddyTemplate = `
 func GenerateCaddyConfig(cfg WebConfig) (string, error) {
 	tmpl, err := template.New("caddy").Parse(caddyTemplate)
 	if err != nil {
-		return "", err
+		return "", errs.Wrap(err, "Failed to parse the Caddy configuration template")
 	}
 	var tpl bytes.Buffer
 	if err := tmpl.Execute(&tpl, cfg); err != nil {
-		return "", err
+		return "", errs.Wrapf(err, "Failed to generate the Caddy configuration of %s", cfg.Domain)
 	}
 	return tpl.String(), nil
 }
@@ -58,7 +60,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 
 	// Create the sites directory if it doesn't exist
 	if err := os.MkdirAll(CADDY_CONF_DIR, 0755); err != nil {
-		return fmt.Errorf("failed to create caddy config directory: %w", err)
+		return errs.Wrapf(err, "Failed to create the Caddy configuration directory %s", CADDY_CONF_DIR)
 	}
 
 	// Ensure placeholder file exists to prevent empty glob reload failures in Caddy 2
@@ -70,12 +72,12 @@ func DeployCaddyConfig(cfg WebConfig) error {
 	configPath := fmt.Sprintf("%s/%s", CADDY_CONF_DIR, cfg.Domain)
 	previous, readErr := os.ReadFile(configPath)
 	if err := os.WriteFile(configPath, []byte(caddyConfig), 0644); err != nil {
-		return fmt.Errorf("failed to write caddy config file: %w", err)
+		return errs.Wrapf(err, "Failed to write the Caddy configuration file %s", configPath)
 	}
 
 	// Ensure the main Caddyfile includes the sites directory
 	if err := ensureCaddyfileImports(); err != nil {
-		return fmt.Errorf("failed to update caddyfile imports: %w", err)
+		return err
 	}
 
 	if !shell.IsServiceActive("caddy") {
@@ -99,7 +101,7 @@ func ensureCaddyfileImports() error {
 	// Read the current Caddyfile
 	content, err := os.ReadFile(caddyfilePath)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to read caddyfile: %w", err)
+		return errs.Wrapf(err, "Failed to read %s", caddyfilePath)
 	}
 
 	caddyfileContent := string(content)
@@ -120,12 +122,12 @@ func ensureCaddyfileImports() error {
 
 	// Ensure target directory exists
 	if err := os.MkdirAll("/etc/caddy", 0755); err != nil {
-		return fmt.Errorf("failed to create caddy directory: %w", err)
+		return errs.Wrap(err, "Failed to create the directory /etc/caddy")
 	}
 
 	// Write back the updated Caddyfile
 	if err := os.WriteFile(caddyfilePath, []byte(newContent), 0644); err != nil {
-		return fmt.Errorf("failed to update caddyfile: %w", err)
+		return errs.Wrapf(err, "Failed to add the sites import to %s", caddyfilePath)
 	}
 
 	return nil

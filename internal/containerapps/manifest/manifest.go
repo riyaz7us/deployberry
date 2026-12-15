@@ -1,7 +1,7 @@
 package manifest
 
 import (
-	"fmt"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -57,7 +57,7 @@ type WebserverConfig struct {
 func Parse(data []byte) (*Manifest, error) {
 	var m Manifest
 	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse container manifest YAML: %w", err)
+		return nil, errs.Wrap(err, "Failed to parse the container manifest")
 	}
 	return &m, nil
 }

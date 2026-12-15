@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime/debug"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
 
@@ -52,7 +53,7 @@ func New() (*gin.Engine, *gin.RouterGroup) {
 
 	// Binaries that serve the UI replace this fallback
 	r.NoRoute(func(c *gin.Context) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "API route not found"})
+		errs.Fail(c, http.StatusNotFound, "API route not found")
 	})
 
 	return r, api

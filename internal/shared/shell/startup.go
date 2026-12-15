@@ -3,13 +3,13 @@ package shell
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 
 	"gorm.io/gorm"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
@@ -19,7 +19,7 @@ func StartupCheck() error {
 		panic("Failed to initialize database: " + err.Error())
 	}
 	if err := InitializeDeployBerryEnv(); err != nil {
-		fmt.Println("⚠️ Warning: Failed to initialize master DeployBerry environment:", err)
+		errs.Log("Warning: Failed to initialize master DeployBerry environment:", err)
 	}
 	jwtSecret := GetJWTSecret()
 	os.Setenv("JWT_SECRET", jwtSecret)
@@ -63,25 +63,25 @@ func InitializeDeployBerryEnv() error {
 			_ = os.MkdirAll(filepath.Dir(envPath), 0755)
 			baseEnv := "#!/bin/bash\nexport PATH=\"$PATH\"\n"
 			if err := os.WriteFile(envPath, []byte(baseEnv), 0644); err != nil {
-				return err
+				return errs.Wrapf(err, "Failed to create the environment file %s", envPath)
 			}
 		}
 		if err := exec.Command("id", "-u", "panel_apps").Run(); err != nil {
-			return fmt.Errorf("required system user 'panel_apps' is missing. Please run 'make dev-setup' first")
+			return errs.Wrap(err, "Required system user 'panel_apps' is missing. Please run 'make dev-setup' first")
 		}
 		return nil
 	}
 
 	if _, err := os.Stat(envPath); os.IsNotExist(err) {
-		return fmt.Errorf("global environment file %s is missing. Please run the installer first", envPath)
+		return errs.Wrapf(err, "Global environment file %s is missing. Please run the installer first", envPath)
 	}
 
 	if err := exec.Command("getent", "group", "www-data").Run(); err != nil {
-		return fmt.Errorf("required system group 'www-data' is missing. Please run the installer first")
+		return errs.Wrap(err, "Required system group 'www-data' is missing. Please run the installer first")
 	}
 
 	if err := exec.Command("id", "-u", "panel_apps").Run(); err != nil {
-		return fmt.Errorf("required system user 'panel_apps' is missing. Please run the installer first")
+		return errs.Wrap(err, "Required system user 'panel_apps' is missing. Please run the installer first")
 	}
 
 	return nil

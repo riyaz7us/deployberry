@@ -10,6 +10,7 @@ import (
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
 	"github.com/riyaz7us/deployberry/internal/shared/webservers"
@@ -20,7 +21,7 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 	db := repository.GetDB()
 	var containerApp repository.ContainerApp
 	if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
-		return nil, nil, nil, fmt.Errorf("container metadata not found: %w", err)
+		return nil, nil, nil, errs.Wrap(err, "Failed to load the app's container settings")
 	}
 
 	var m *manifest.Manifest
@@ -32,7 +33,7 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 	} else {
 		m, err = FetchManifest(app.Provider)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("failed to fetch manifest: %w", err)
+			return nil, nil, nil, err
 		}
 	}
 
@@ -80,7 +81,7 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 	}
 	db.Where("application_id = ?", app.ID).Delete(&repository.BackupSchedule{})
 	if err := db.Delete(app).Error; err != nil {
-		return fmt.Errorf("failed to remove application record from database: %w", err)
+		return errs.Wrap(err, "Failed to remove the application record")
 	}
 	containerStates.remove(app.ID)
 	statusChanges.Notify()
@@ -126,18 +127,18 @@ func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, erro
 	generateSecrets(m, vars, nil)
 	varsJSON, err := json.Marshal(withoutSystemVars(vars))
 	if err != nil {
-		return nil, fmt.Errorf("failed to encode the app's variables: %w", err)
+		return nil, errs.Wrap(err, "Failed to encode the app's variables")
 	}
 	app.Variables = string(varsJSON)
 	if err := db.Model(app).Update("variables", app.Variables).Error; err != nil {
-		return nil, fmt.Errorf("failed to save the app's variables: %w", err)
+		return nil, errs.Wrap(err, "Failed to save the app's variables")
 	}
 	containerApp.SettingsSaved = true
 
 	// Persist a resolved snapshot of the compose template for reference
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
 	if err := db.Save(containerApp).Error; err != nil {
-		return nil, fmt.Errorf("failed to save updated compose template: %w", err)
+		return nil, errs.Wrap(err, "Failed to save the updated compose file")
 	}
 
 	// RunLifecycle performs its own single substitution from the raw template
@@ -175,7 +176,7 @@ func RunContainerAppCommandInternal(app *repository.Application, commandName str
 	cmdString = shell.SubstituteVars(cmdString, vars)
 	res := ExecuteInContainer(app.Path, targetService, cmdString)
 	if !res.Success {
-		return res.Output, fmt.Errorf("command execution failed: %v", res.Error)
+		return res.Output, fmt.Errorf("Failed to run the command %s: %w", commandName, res.Error)
 	}
 
 	return res.Output, nil
@@ -190,7 +191,7 @@ func GetContainerAppLogsInternal(app *repository.Application, tailLines string) 
 	cmdStr := fmt.Sprintf("cd %s && %s logs%s", shell.EscapeShellArg(app.Path), GetComposeCmd(), tail)
 	res := shell.ExecuteCommand(cmdStr)
 	if !res.Success {
-		return res.Output, fmt.Errorf("failed to fetch container logs: %v", res.Error)
+		return res.Output, fmt.Errorf("Failed to fetch the container logs: %w", res.Error)
 	}
 	return res.Output, nil
 }
@@ -212,7 +213,7 @@ func RunContainerLifecycleCommand(app *repository.Application, action string) (s
 		res = shell.ExecuteCommand(fmt.Sprintf("cd %s && %s up -d --build", dir, composeCmd))
 	}
 	if !res.Success {
-		return res.Output, fmt.Errorf("failed to %s containers: %v", action, res.Error)
+		return res.Output, fmt.Errorf("Failed to %s the containers: %w", action, res.Error)
 	}
 	return res.Output, nil
 }

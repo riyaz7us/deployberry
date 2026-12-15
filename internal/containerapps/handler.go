@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
 	"github.com/gin-gonic/gin"
@@ -23,7 +24,7 @@ type AppActionRequest struct {
 func ListRegistryHandler(c *gin.Context) {
 	index, err := FetchRegistryIndex()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "apps": index})
@@ -44,7 +45,7 @@ func GetRequirementsHandler(c *gin.Context) {
 	} else {
 		m, err = FetchManifest(slug)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"success": false, "error": err.Error()})
+			errs.Respond(c, http.StatusNotFound, err)
 			return
 		}
 	}
@@ -64,7 +65,7 @@ func findAppByPath(c *gin.Context, appPath string) (*repository.Application, boo
 	db := repository.GetDB()
 	var app repository.Application
 	if err := db.Where("path = ?", appPath).First(&app).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "App not found"})
+		errs.Fail(c, http.StatusNotFound, "App not found")
 		return nil, false
 	}
 	return &app, true
@@ -74,7 +75,7 @@ func findAppByPath(c *gin.Context, appPath string) (*repository.Application, boo
 func UpdateHandler(c *gin.Context) {
 	var req AppActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -91,7 +92,7 @@ func UpdateHandler(c *gin.Context) {
 	steps, err := UpdateContainerAppInternal(app)
 	refreshAfterAction(app)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 		return
 	}
 
@@ -102,7 +103,7 @@ func UpdateHandler(c *gin.Context) {
 func DeleteHandler(c *gin.Context) {
 	var req AppActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -117,7 +118,7 @@ func DeleteHandler(c *gin.Context) {
 	}
 	defer unlock()
 	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -128,7 +129,7 @@ func DeleteHandler(c *gin.Context) {
 func CommandHandler(c *gin.Context) {
 	var req CommandRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
@@ -143,7 +144,7 @@ func CommandHandler(c *gin.Context) {
 
 	output, err := RunContainerAppCommandInternal(app, req.Command, argsMap)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "output": output})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"output": output})
 		return
 	}
 

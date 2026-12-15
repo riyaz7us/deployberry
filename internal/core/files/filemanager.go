@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/files"
 
 	"github.com/gin-gonic/gin"
@@ -17,13 +19,13 @@ func ListFiles(c *gin.Context) {
 
 	validatedPath, err := files.ValidatePathAccess(path, false)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	list, err := files.ListFiles(validatedPath)
 	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		errs.Respond(c, 500, err)
 		return
 	}
 
@@ -33,24 +35,24 @@ func ListFiles(c *gin.Context) {
 func UploadFile(c *gin.Context) {
 	destination := c.PostForm("destination")
 	if destination == "" {
-		c.JSON(400, gin.H{"error": "Destination path is required"})
+		errs.Fail(c, 400, "Destination path is required")
 		return
 	}
 
 	validatedDest, err := files.ValidatePathAccess(destination, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 
 	if err := c.SaveUploadedFile(file, validatedDest); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		errs.Respond(c, 500, errs.Wrap(err, "Failed to save the uploaded file"))
 		return
 	}
 
@@ -63,22 +65,22 @@ func DeleteFile(c *gin.Context) {
 		Path string `json:"path"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" {
-		c.JSON(400, gin.H{"error": "Path is required"})
+		errs.Fail(c, 400, "Path is required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	if err := files.DeleteFile(validatedPath); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		errs.Respond(c, 500, err)
 		return
 	}
 
@@ -90,22 +92,22 @@ func CreateDirectory(c *gin.Context) {
 		Path string `json:"path"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" {
-		c.JSON(400, gin.H{"error": "Path is required"})
+		errs.Fail(c, 400, "Path is required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	if err := files.CreateDirectory(validatedPath); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		errs.Respond(c, 500, err)
 		return
 	}
 
@@ -121,29 +123,29 @@ func RenameFile(c *gin.Context) {
 		NewGroup string `json:"new_group"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" || req.NewName == "" || req.NewPath == "" {
-		c.JSON(400, gin.H{"error": "Path, new name, and new path are required"})
+		errs.Fail(c, 400, "Path, new name, and new path are required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	targetPath := filepath.Join(req.NewPath, req.NewName)
 	_, err = files.ValidatePathAccess(targetPath, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	if err := files.RenameFile(validatedPath, req.NewName, req.NewPath, req.NewOwner, req.NewGroup); err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		errs.Respond(c, 500, err)
 		return
 	}
 
@@ -155,17 +157,17 @@ func DownloadFile(c *gin.Context) {
 		Path string `json:"path"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" {
-		c.JSON(400, gin.H{"error": "Path is required"})
+		errs.Fail(c, 400, "Path is required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, false)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
@@ -179,23 +181,23 @@ func ReadFile(c *gin.Context) {
 		Path string `json:"path"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" {
-		c.JSON(400, gin.H{"error": "Path is required"})
+		errs.Fail(c, 400, "Path is required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, false)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	content, err := os.ReadFile(validatedPath)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "Failed to read file: " + err.Error()})
+		errs.Respond(c, 500, errs.Wrap(err, "Failed to read the file"))
 		return
 	}
 
@@ -209,23 +211,23 @@ func WriteFile(c *gin.Context) {
 		Content string `json:"content"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		errs.Respond(c, 400, err)
 		return
 	}
 	if req.Path == "" {
-		c.JSON(400, gin.H{"error": "Path is required"})
+		errs.Fail(c, 400, "Path is required")
 		return
 	}
 
 	validatedPath, err := files.ValidatePathAccess(req.Path, true)
 	if err != nil {
-		c.JSON(403, gin.H{"error": err.Error()})
+		errs.Respond(c, 403, err)
 		return
 	}
 
 	err = os.WriteFile(validatedPath, []byte(req.Content), 0644)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "Failed to write file: " + err.Error()})
+		errs.Respond(c, 500, errs.Wrap(err, "Failed to write the file"))
 		return
 	}
 

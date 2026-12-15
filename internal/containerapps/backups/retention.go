@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
 
@@ -112,7 +112,7 @@ func applyRetention(ctx context.Context, b *repository.Backup) {
 	err := deleteExpired(ctx, b.ApplicationID)
 	progress.set(b.ID, "")
 	if err != nil {
-		log.Printf("[backup] %s: deleting old backups: %v", b.AppName, err)
+		errs.Log(fmt.Sprintf("[backup] %s: deleting old backups:", b.AppName), err)
 		warnings := append(fromJSON(b.Warnings), "Old backups could not be deleted: "+err.Error())
 		update(b, map[string]any{"warnings": toJSON(warnings)})
 	}
@@ -132,7 +132,7 @@ func deleteExpired(ctx context.Context, appID uint) error {
 	var backups []*repository.Backup
 	if err := db.Where("application_id = ? AND trigger = ? AND status = ?", appID, triggerScheduled, statusCompleted).
 		Order("id DESC").Find(&backups).Error; err != nil {
-		return err
+		return errs.Wrap(err, "Failed to load the scheduled backups")
 	}
 
 	remoteRepo, remoteErr := config.remoteRepo()
@@ -191,7 +191,7 @@ func snapshots(backups []*repository.Backup, id func(*repository.Backup) string)
 func clearColumns(backups []*repository.Backup, columns map[string]any) {
 	for _, b := range backups {
 		if err := repository.GetDB().Model(b).Updates(columns).Error; err != nil {
-			log.Printf("[backup] Failed to update the record of backup %d: %v", b.ID, err)
+			errs.Log(fmt.Sprintf("[backup] Failed to update the record of backup %d:", b.ID), err)
 		}
 	}
 }

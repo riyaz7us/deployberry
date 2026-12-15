@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 )
 
 // RuleDirection represents inbound or outbound rule traffic direction
@@ -110,7 +112,11 @@ func runCmd(cmd string, args ...string) (string, error) {
 	c.Stderr = &stderr
 	err := c.Run()
 	if err != nil {
-		return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))
+		// The firewall tool's own message, such as ufw's "ERROR: Bad port", says what is wrong
+		if message := strings.TrimSpace(stderr.String()); message != "" {
+			return "", errs.Wrap(err, message)
+		}
+		return "", errs.Wrapf(err, "Failed to run %s %s", cmd, strings.Join(args, " "))
 	}
 	return strings.TrimSpace(out.String()), nil
 }
@@ -399,7 +405,7 @@ func (d *NftablesDriver) ListRules() ([]Rule, error) {
 
 	var parsed nftJSONOutput
 	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to read the nftables ruleset")
 	}
 
 	var rules []Rule
@@ -474,7 +480,7 @@ func (d *NftablesDriver) AddRule(rule Rule) error {
 
 func (d *NftablesDriver) DeleteRule(rule Rule) error {
 	if rule.ID == "" {
-		return fmt.Errorf("rule handle ID required for nftables deletion")
+		return errs.New("Rule handle ID required for nftables deletion")
 	}
 
 	chain := "input"
@@ -490,15 +496,25 @@ func (d *NftablesDriver) DeleteRule(rule Rule) error {
 // Top-Level Public Package Helper API Functions
 // -----------------------------------------------------------------------------
 
+// failed names the operation in front of err. Unlike errs.Wrap it keeps the firewall tool's message
+// in the message for the user.
+func failed(err error, operation string) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", operation, err)
+}
+
 func GetStatus() (FirewallStatus, error) {
-	return GetDriver().GetStatus()
+	status, err := GetDriver().GetStatus()
+	return status, failed(err, "Failed to read the firewall status")
 }
 
 // Enable activates the system firewall engine and allows user-selected initial ports (e.g. 7717, 22, 80, 443)
 func Enable(initialPorts ...string) error {
 	driver := GetDriver()
 	if err := driver.Enable(); err != nil {
-		return err
+		return failed(err, "Failed to enable the firewall")
 	}
 
 	portComments := map[string]string{
@@ -530,11 +546,12 @@ func Enable(initialPorts ...string) error {
 }
 
 func Disable() error {
-	return GetDriver().Disable()
+	return failed(GetDriver().Disable(), "Failed to disable the firewall")
 }
 
 func ListRules() ([]Rule, error) {
-	return GetDriver().ListRules()
+	rules, err := GetDriver().ListRules()
+	return rules, failed(err, "Failed to list the firewall rules")
 }
 
 func GetRulesByDirection(dir RuleDirection) ([]Rule, error) {
@@ -553,7 +570,7 @@ func GetRulesByDirection(dir RuleDirection) ([]Rule, error) {
 }
 
 func AddRule(rule Rule) error {
-	return GetDriver().AddRule(rule)
+	return failed(GetDriver().AddRule(rule), "Failed to add the firewall rule")
 }
 
 func AllowPort(port string, proto Protocol, dir RuleDirection, comment string) error {
@@ -577,5 +594,5 @@ func BlockPort(port string, proto Protocol, dir RuleDirection, comment string) e
 }
 
 func DeleteRule(rule Rule) error {
-	return GetDriver().DeleteRule(rule)
+	return failed(GetDriver().DeleteRule(rule), "Failed to delete the firewall rule")
 }

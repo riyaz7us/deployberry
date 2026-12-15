@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/webservers"
 
@@ -44,11 +44,11 @@ func isContainerApp(app *repository.Application) bool {
 func loadApp(c *gin.Context, managedOnly bool) (*repository.Application, bool) {
 	var app repository.Application
 	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
+		errs.Fail(c, http.StatusNotFound, "Application not found")
 		return nil, false
 	}
 	if managedOnly && !isContainerApp(&app) && OtherApps == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": nativeAppError})
+		errs.Fail(c, http.StatusBadRequest, nativeAppError)
 		return nil, false
 	}
 	return &app, true
@@ -71,7 +71,7 @@ func ListApplications(c *gin.Context) {
 	}
 
 	if err := query.Order("created_at DESC").Find(&applications).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch applications"})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to fetch applications"))
 		return
 	}
 
@@ -241,14 +241,14 @@ func UpdateApplication(c *gin.Context) {
 		Variables map[string]string `json:"variables"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
 	db := repository.GetDB()
 	var app repository.Application
 	if err := db.Where("path = ?", req.Path).First(&app).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Application not found"})
+		errs.Fail(c, http.StatusNotFound, "Application not found")
 		return
 	}
 
@@ -258,7 +258,7 @@ func UpdateApplication(c *gin.Context) {
 	}
 	app.UpdatedAt = time.Now()
 	if err := db.Model(&app).Select("variables", "updated_at").Updates(&app).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update application"})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to update application"))
 		return
 	}
 
@@ -299,11 +299,8 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 			refreshAfterAction(app) // also after a failure, which may have stopped a part of the app
 		}
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error":   fmt.Sprintf("Failed to execute lifecycle command '%s'", commandName),
-				"details": err.Error(),
-				"output":  output,
-			})
+			err = fmt.Errorf("Failed to execute lifecycle command '%s': %w", commandName, err)
+			errs.Respond(c, http.StatusInternalServerError, err, gin.H{"output": output})
 			return
 		}
 
@@ -325,7 +322,7 @@ func ExecuteApplicationCommand(commandName string) gin.HandlerFunc {
 // as soon as docker can be reached again.
 func refreshAfterAction(app *repository.Application) {
 	if err := RefreshStatus(app); err != nil {
-		log.Printf("[status] %s: %v", app.Title, err)
+		errs.Log("[status] "+app.Title+":", err)
 	}
 }
 
@@ -346,7 +343,7 @@ func DeleteApplication(c *gin.Context) {
 	if !isContainerApp(app) && OtherApps != nil {
 		message, err := OtherApps.Delete(app, keepData)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete application", "details": err.Error()})
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to delete application: %w", err))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "message": message})
@@ -355,7 +352,7 @@ func DeleteApplication(c *gin.Context) {
 	if !isContainerApp(app) {
 		// Only the record: removing a native app's runtime, database and files needs the legacy release.
 		if err := repository.GetDB().Delete(app).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove application record", "details": err.Error()})
+			errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to remove application record"))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -366,10 +363,7 @@ func DeleteApplication(c *gin.Context) {
 	}
 
 	if err := DeleteContainerAppInternal(app, keepData); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to delete container app",
-			"details": err.Error(),
-		})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to delete container app: %w", err))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -396,17 +390,14 @@ func UpdateApplicationManifest(c *gin.Context) {
 		steps, err := UpdateContainerAppInternal(app)
 		refreshAfterAction(app)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error":   "Failed to update container app",
-				"details": err.Error(),
-			})
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to update container app: %w", err))
 			return
 		}
 		response["steps"] = steps
 	} else {
 		output, err := OtherApps.Update(app)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update application", "details": err.Error()})
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to update application: %w", err))
 			return
 		}
 		response["output"] = output
@@ -428,7 +419,7 @@ func RunApplicationCommand(c *gin.Context) {
 		Args    map[string]string `json:"args,omitempty"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	app, ok := loadApp(c, true)
@@ -444,11 +435,7 @@ func RunApplicationCommand(c *gin.Context) {
 		output, err = OtherApps.Run(app, req.Command, req.Args)
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to execute command",
-			"details": err.Error(),
-			"output":  output,
-		})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to execute command: %w", err), gin.H{"output": output})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -473,11 +460,7 @@ func GetApplicationLogs(c *gin.Context) {
 		output, err = OtherApps.Logs(app, c.Query("lines"))
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to fetch logs",
-			"details": err.Error(),
-			"output":  output,
-		})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to fetch logs: %w", err), gin.H{"output": output})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -497,7 +480,7 @@ func ListEditableFiles(c *gin.Context) {
 	if !isContainerApp(app) && OtherApps != nil {
 		var err error
 		if files, err = OtherApps.EditableFiles(app); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list editable files", "details": err.Error()})
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to list editable files: %w", err))
 			return
 		}
 	}
@@ -525,7 +508,7 @@ func ConfigureAppWebserver(app *repository.Application) error {
 
 	var containerApp repository.ContainerApp
 	if err := repository.GetDB().Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
-		return fmt.Errorf("container metadata not found: %w", err)
+		return errs.Wrap(err, "Failed to load the app's container settings")
 	}
 
 	return webservers.CreateWebConfigs(webservers.WebConfig{
@@ -544,20 +527,17 @@ func RepublishApplicationWebConfig(c *gin.Context) {
 		return
 	}
 	if app.Domain == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "This application has no domain configured (Direct TCP/IP service)"})
+		errs.Fail(c, http.StatusBadRequest, "This application has no domain configured (Direct TCP/IP service)")
 		return
 	}
 
 	err := ConfigureAppWebserver(app)
 	if webservers.IsCaddyUnavailable(err) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusConflict, err)
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "Failed to republish web server configuration",
-			"details": err.Error(),
-		})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to republish web server configuration: %w", err))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

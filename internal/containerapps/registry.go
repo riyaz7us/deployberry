@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 )
 
@@ -37,12 +38,12 @@ func FetchLocalRegistryIndex() ([]AppIndexItem, error) {
 		indexPath = filepath.Join(globals.REGISTRY_PATH, "container_index.json")
 		indexfile, err = os.ReadFile(indexPath)
 		if err != nil {
-			return nil, fmt.Errorf("cannot read local registry index: %w", err)
+			return nil, errs.Wrap(err, "Failed to read the local registry index")
 		}
 	}
 	var index []AppIndexItem
 	if err := json.NewDecoder(bytes.NewReader(indexfile)).Decode(&index); err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to decode the local registry index")
 	}
 	return index, nil
 }
@@ -55,7 +56,7 @@ func FetchLocalManifest(slug string) (*manifest.Manifest, error) {
 		manifestPath = filepath.Join(globals.REGISTRY_PATH, fmt.Sprintf("%s.manifest.yaml", slug))
 		manifestFile, err = os.ReadFile(manifestPath)
 		if err != nil {
-			return nil, fmt.Errorf("cannot parse local container manifest: %w", err)
+			return nil, errs.Wrapf(err, "Failed to read the local manifest of %s", slug)
 		}
 	}
 	parsedData, err := manifest.Parse(manifestFile)
@@ -66,14 +67,18 @@ func FetchLocalManifest(slug string) (*manifest.Manifest, error) {
 func fetchRemoteFile(name string) ([]byte, error) {
 	resp, err := registryHTTPClient.Get(registryBaseURL + "/" + name)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch %s: %w", name, err)
+		return nil, errs.Wrapf(err, "Failed to download %s from the app registry", name)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("registry returned status %d for %s", resp.StatusCode, name)
+		return nil, errs.Newf("The app registry returned status %d for %s", resp.StatusCode, name)
 	}
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, errs.Wrapf(err, "Failed to download %s from the app registry", name)
+	}
+	return data, nil
 }
 
 // FetchRegistryIndex grabs the index.json from GitHub or dev path
@@ -88,7 +93,7 @@ func FetchRegistryIndex() ([]AppIndexItem, error) {
 
 	var index []AppIndexItem
 	if err := json.Unmarshal(data, &index); err != nil {
-		return nil, fmt.Errorf("failed to decode registry index: %w", err)
+		return nil, errs.Wrap(err, "Failed to decode the registry index")
 	}
 	return index, nil
 }
@@ -100,12 +105,7 @@ func FetchManifest(slug string) (*manifest.Manifest, error) {
 	}
 	data, err := fetchRemoteFile(fmt.Sprintf("%s.manifest.yaml", slug))
 	if err != nil {
-		return nil, fmt.Errorf("failed to find manifest for %s: %w", slug, err)
+		return nil, err
 	}
-
-	parsedData, err := manifest.Parse(data)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse manifest: %w", err)
-	}
-	return parsedData, nil
+	return manifest.Parse(data)
 }

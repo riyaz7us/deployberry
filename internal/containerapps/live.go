@@ -3,13 +3,13 @@ package containerapps
 import (
 	"context"
 	"fmt"
-	"log"
 	"math"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/live"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
@@ -64,7 +64,7 @@ func watchApps(ctx context.Context, publish func(any)) {
 	for {
 		var apps []repository.Application
 		if err := repository.GetDB().Select("id", "status").Order("id").Find(&apps).Error; err != nil {
-			log.Printf("[live] Failed to load apps: %v", err)
+			errs.Log("[live]", errs.Wrap(err, "Failed to load the apps"))
 		} else {
 			result := make([]LiveApp, len(apps))
 			for i, app := range apps {
