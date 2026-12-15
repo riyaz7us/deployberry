@@ -7,7 +7,7 @@
           <Icon name="mdi:wall-fire" size="32" class="text-error" />
           Firewall Manager
         </h1>
-        <p class="text-sm text-base-content/60">
+        <p class="text-sm text-base-content/70">
           Manage system-wide network rules, inbound/outbound chains, and open/closed ports
         </p>
       </div>
@@ -34,7 +34,7 @@
                 Engine: {{ status.engine || 'Detecting...' }}
               </span>
             </div>
-            <p class="text-xs text-base-content/60 mt-0.5">
+            <p class="text-xs text-base-content/70 mt-0.5">
               {{ status.rules_count || 0 }} total rule(s) active on system
             </p>
             <p class="text-[11px] text-info flex items-center gap-1 mt-1">
@@ -62,7 +62,7 @@
 
     <!-- Quick Port Presets -->
     <div class="card bg-base-100 card-bordered p-4 space-y-3 shadow-sm">
-      <h2 class="text-xs font-semibold uppercase tracking-wider text-base-content/60 flex items-center gap-2">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 flex items-center gap-2">
         <Icon name="mdi:lightning-bolt" size="16" class="text-warning" />
         Quick Allow Presets
       </h2>
@@ -194,7 +194,7 @@
               </td>
             </tr>
             <tr v-for="r in filteredRules" :key="r.id || (r.port + r.direction + r.protocol)" class="hover">
-              <td class="font-mono text-xs text-base-content/60">#{{ r.id || '-' }}</td>
+              <td class="font-mono text-xs text-base-content/70">#{{ r.id || '-' }}</td>
               <td>
                 <span v-if="r.direction === 'in'" class="badge badge-info badge-sm font-semibold text-[10px]">
                   IN
@@ -213,7 +213,7 @@
               </td>
               <td class="font-medium text-sm">
                 {{ r.port }}
-                <span class="text-xs font-mono text-base-content/60 uppercase">/{{ r.protocol || 'any' }}</span>
+                <span class="text-xs font-mono text-base-content/70 uppercase">/{{ r.protocol || 'any' }}</span>
               </td>
               <td class="text-xs font-mono text-base-content/70">
                 {{ r.source || 'Anywhere' }}
@@ -252,7 +252,7 @@
               <input type="checkbox" checked disabled class="checkbox checkbox-primary checkbox-sm" />
               <div>
                 <span class="font-semibold text-sm">Port 7717</span>
-                <span class="text-xs text-base-content/60 ml-2">(Deployberry Control Panel)</span>
+                <span class="text-xs text-base-content/70 ml-2">(Deployberry Control Panel)</span>
               </div>
             </div>
             <span class="badge badge-success badge-sm font-semibold text-[10px]">Allowed</span>
@@ -264,7 +264,7 @@
               <input type="checkbox" v-model="selectedPorts" :value="p.port" class="checkbox checkbox-primary checkbox-sm" />
               <div>
                 <span class="font-semibold text-sm">Port {{ p.port }}</span>
-                <span class="text-xs text-base-content/60 ml-2">({{ p.label }})</span>
+                <span class="text-xs text-base-content/70 ml-2">({{ p.label }})</span>
               </div>
             </div>
           </label>

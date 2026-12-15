@@ -2,7 +2,7 @@
 	<div class="px-4 py-3 sm:px-6 sm:py-4 space-y-6">
 		<div>
 			<h1 class="text-xl font-semibold text-base-content">Backups</h1>
-			<p class="text-base-content/60 text-sm">Files, volumes and databases of your container apps. Start or schedule them on the app's page.</p>
+			<p class="text-base-content/70 text-sm">Files, volumes and databases of your container apps. Start or schedule them on the app's page.</p>
 		</div>
 
 		<!-- Storage -->
@@ -10,11 +10,11 @@
 			<h2 class="font-semibold">Storage</h2>
 			<label class="flex items-start gap-2">
 				<input type="checkbox" v-model="form.local" class="checkbox checkbox-sm">
-				<span>This server<span class="block text-xs text-base-content/60">Fast to restore, but lost together with the server</span></span>
+				<span>This server<span class="block text-xs text-base-content/70">Fast to restore, but lost together with the server</span></span>
 			</label>
 			<label class="flex items-start gap-2">
 				<input type="checkbox" v-model="form.s3.enabled" class="checkbox checkbox-sm">
-				<span>S3-compatible storage<span class="block text-xs text-base-content/60">
+				<span>S3-compatible storage<span class="block text-xs text-base-content/70">
 					{{ form.local ? 'Each backup is copied there after it is stored on this server' : 'Backups are stored only there' }}
 				</span></span>
 			</label>
@@ -25,7 +25,7 @@
 					<input :id="`s3-${field.key}`" v-model="form.s3[field.key]" :type="field.secret ? 'password' : 'text'" autocomplete="off"
 						:required="field.required && !(field.secret && hasSecretKey)" class="input input-sm input-bordered w-full font-mono text-xs"
 						:placeholder="field.secret && hasSecretKey ? 'Leave empty to keep the saved key' : field.placeholder" />
-					<p v-if="field.help" class="text-xs text-base-content/60 mt-1">{{ field.help }}</p>
+					<p v-if="field.help" class="text-xs text-base-content/70 mt-1">{{ field.help }}</p>
 				</div>
 			</div>
 
@@ -61,7 +61,7 @@
 
 		<div class="card p-4 bg-base-200 space-y-3">
 			<h2 class="font-semibold">All backups</h2>
-			<p v-if="!backups" class="text-sm text-base-content/60">Loading…</p>
+			<p v-if="!backups" class="text-sm text-base-content/70">Loading…</p>
 			<BackupList v-else :backups="backups" show-app />
 		</div>
 	</div>

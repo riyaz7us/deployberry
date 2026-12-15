@@ -88,19 +88,19 @@
             <div class="text-center p-1 rounded-lg bg-base-200/30 hover:bg-base-200/50 transition-all">
               <div class="text-4xl font-bold text-content-base">{{ ((stats.total_memory || 0) / 1024).toFixed(1) }}
               </div>
-              <div class="text-[10px] font-medium text-base-content/60">GB RAM</div>
+              <div class="text-[10px] font-medium text-base-content/70">GB RAM</div>
             </div>
 
             <!-- CPU -->
             <div class="text-center p-1 rounded-lg bg-base-200/30 hover:bg-base-200/50 transition-all">
               <div class="text-4xl font-bold text-content-base">{{ stats.cpu_cores || 1 }}</div>
-              <div class="text-[10px] font-medium text-base-content/60">CPU CORES</div>
+              <div class="text-[10px] font-medium text-base-content/70">CPU CORES</div>
             </div>
 
             <!-- Storage -->
             <div class="text-center p-1 rounded-lg bg-base-200/30 hover:bg-base-200/50 transition-all">
               <div class="text-4xl font-bold text-content-base">{{ ((stats.disk_total || 0) / 1024).toFixed(1) }}</div>
-              <div class="text-[10px] font-medium text-base-content/60">GB STORAGE</div>
+              <div class="text-[10px] font-medium text-base-content/70">GB STORAGE</div>
             </div>
           </div>
         </div>

@@ -17,7 +17,7 @@
         <div class="text-center">
           <Icon name="mdi:key-variant" size="48" class="text-primary mx-auto mb-4" />
           <h2 class="text-2xl font-bold text-base-content mb-2">SSH Key Management</h2>
-          <p class="text-base-content/60">
+          <p class="text-base-content/70">
             {{ keyExists ? 'Your SSH public key' : 'Generate a new SSH key pair' }}
           </p>
         </div>
@@ -25,7 +25,7 @@
         <!-- Loading State -->
         <div v-if="loading" class="text-center py-8">
           <Icon name="mdi:loading" class="animate-spin text-primary mx-auto mb-4" size="32" />
-          <p class="text-base-content/60">
+          <p class="text-base-content/70">
             {{ keyExists ? 'Loading SSH key...' : 'Generating SSH key...' }}
           </p>
         </div>
@@ -44,7 +44,7 @@
                 <h3 class="text-base-content font-medium">
                   {{ keyExists ? 'Existing SSH Key' : 'New SSH Key Generated' }}
                 </h3>
-                <p class="text-base-content/60 text-sm">
+                <p class="text-base-content/70 text-sm">
                   {{ keyExists ? 'Retrieved from' : 'Saved to' }} {{ keyPath }}
                 </p>
               </div>
@@ -90,7 +90,7 @@
         <div v-else-if="error" class="text-center py-8">
           <Icon name="mdi:alert-circle" class="text-error mx-auto mb-4" size="32" />
           <h3 class="text-base-content font-medium mb-2">Error</h3>
-          <p class="text-base-content/60 text-sm">{{ error }}</p>
+          <p class="text-base-content/70 text-sm">{{ error }}</p>
           <div class="mt-4">
             <NativeButton
               @click="loadSSHKey"

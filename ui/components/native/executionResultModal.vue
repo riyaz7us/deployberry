@@ -47,7 +47,7 @@
 
               <!-- Output -->
               <div v-if="step.Output || step.output" class="mt-2">
-                <div class="text-[11px] font-semibold text-base-content/60 mb-1">Output:</div>
+                <div class="text-[11px] font-semibold text-base-content/70 mb-1">Output:</div>
                 <pre
                   class="bg-base-100 border border-base-300 rounded p-2 text-xs font-mono text-base-content/90 whitespace-pre-wrap max-h-48 overflow-y-auto">{{ step.Output || step.output }}</pre>
               </div>

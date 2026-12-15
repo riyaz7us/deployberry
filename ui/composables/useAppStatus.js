@@ -1,23 +1,25 @@
 // Statuses of an application, see internal/containerapps/status.go. They are explained where the
 // list of containers does not show the reason.
 const statuses = {
-  running: { class: 'bg-green-500 text-white', help: '' },
-  starting: { class: 'bg-blue-500 text-white', help: '' },
-  degraded: { class: 'bg-orange-500 text-white', help: '' },
-  restarting: { class: 'bg-orange-500 text-white', help: 'The app crashes and is restarted again and again' },
-  crashed: { class: 'bg-red-500 text-white', help: '' },
-  stopped: { class: 'bg-gray-500 text-white', help: '' },
-  unknown: { class: 'bg-gray-500 text-white', help: 'Docker is not reachable' },
-  installing: { class: 'bg-blue-500 text-white', help: 'The app is being installed' },
-  failed: { class: 'bg-red-500 text-white', help: 'The installation failed' },
-  installed: { class: 'bg-blue-500 text-white', help: '' },
+  running: { class: 'bg-success text-success-content', help: '' },
+  starting: { class: 'bg-info text-info-content', help: '' },
+  degraded: { class: 'bg-warning text-warning-content', help: '' },
+  restarting: { class: 'bg-warning text-warning-content', help: 'The app crashes and is restarted again and again' },
+  crashed: { class: 'bg-error text-error-content', help: '' },
+  stopped: { class: 'bg-neutral text-neutral-content', help: '' },
+  unknown: { class: 'bg-neutral text-neutral-content', help: 'Docker is not reachable' },
+  installing: { class: 'bg-info text-info-content', help: 'The app is being installed' },
+  failed: { class: 'bg-error text-error-content', help: 'The installation failed' },
+  installed: { class: 'bg-info text-info-content', help: '' },
 }
+
+// The theme's content colors keep the text readable on each background
 
 // Statuses in which containers run, so that the app can be stopped
 const activeStatuses = ['running', 'starting', 'degraded', 'restarting']
 
 export const appStatuses = Object.keys(statuses)
-export const getStatusClass = (status) => statuses[status]?.class || 'bg-gray-500 text-white'
+export const getStatusClass = (status) => statuses[status]?.class || 'bg-neutral text-neutral-content'
 export const getStatusHelp = (status) => statuses[status]?.help || ''
 export const isAppActive = (status) => activeStatuses.includes(status)
 

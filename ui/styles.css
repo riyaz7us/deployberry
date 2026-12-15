@@ -3,6 +3,27 @@
   themes: silk --default, night --prefersdark, cupcake, lemonade, luxury, dracula, sunset;
 }
 
+/* The light themes' status colors are pastel: as text on their light backgrounds they were barely
+   readable. Darker shades with light content keep text, badges and buttons readable (at least
+   4.5:1). Outside any layer, so that these rules win over daisyUI's own theme rules. */
+[data-theme="silk"],
+[data-theme="cupcake"],
+[data-theme="lemonade"] {
+  --color-success: oklch(44% 0.13 150);
+  --color-success-content: oklch(98% 0.01 90);
+  --color-warning: oklch(46% 0.13 60);
+  --color-warning-content: oklch(98% 0.01 90);
+  --color-info: oklch(44% 0.13 245);
+  --color-info-content: oklch(98% 0.01 90);
+  --color-error: oklch(48% 0.19 25);
+  --color-error-content: oklch(98% 0.01 90);
+}
+
+/* Silk's text is a mid gray, which faded once made lighter for secondary text */
+[data-theme="silk"] {
+  --color-base-content: oklch(28% 0.0081 61.42);
+}
+
 html {
 	font-family: "Open Sans", sans-serif;
 	line-height: 1.5;

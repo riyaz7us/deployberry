@@ -50,7 +50,7 @@
           <!-- Size (Desktop) -->
           <div class="hidden sm:block col-span-2 text-base-content/70 text-sm">{{ file.is_directory ? "" : formatSize(file.size) }}</div>
           <!-- Modified (Desktop) -->
-          <div class="hidden sm:block col-span-3 text-base-content/60 text-sm">{{ formatDate(file.modified) }}</div>
+          <div class="hidden sm:block col-span-3 text-base-content/70 text-sm">{{ formatDate(file.modified) }}</div>
           <!-- Actions -->
           <div class="col-span-4 sm:col-span-2 flex justify-end gap-1 sm:gap-2">
             <button v-if="isEditableFile(file.name)" @click="openEditor(file)" class="text-blue-600 hover:text-blue-800 p-1 rounded hover:bg-base-300 transition-colors" title="Edit">
