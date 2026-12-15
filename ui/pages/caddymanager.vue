@@ -5,7 +5,7 @@
           <Icon name="mdi:web-plus" size="32" class="text-info/80" />
         Caddy Manager
       </h1>
-      <p class="text-base-content/60">Manage caddy web server configurations and services</p>
+      <p class="text-base-content/70">Manage caddy web server configurations and services</p>
     </div>
     <!-- Server Status Section -->
     <div class="card p-6">
@@ -91,7 +91,7 @@
           Configuration Files
         </h2>
         <button @click="showCreateConfig = true"
-                class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors flex items-center gap-2">
+                class="px-4 py-2 btn btn-primary rounded-md transition-colors flex items-center gap-2">
           <Icon name="mdi:plus" size="16" />
           New Config
         </button>
@@ -99,7 +99,7 @@
 
       <div v-if="configs.length === 0" class="text-center py-8">
         <Icon name="mdi:file-document-outline" size="48" class=" mx-auto mb-4" />
-        <p class="text-base-content/60">No configuration files found</p>
+        <p class="text-base-content/70">No configuration files found</p>
         <p class="text-sm text-base-content/40 mt-2">Create your first caddy configuration file</p>
       </div>
 
@@ -109,10 +109,10 @@
              class="p-4 border border-base-content rounded-lg hover:bg-base-300 transition-colors">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <Icon name="mdi:file-document" class="text-base-content/60 flex-shrink-0" size="20" />
+              <Icon name="mdi:file-document" class="text-base-content/70 flex-shrink-0" size="20" />
               <div class="min-w-0">
                 <h3 class="text-base-content font-medium truncate">{{ config.domain }}</h3>
-                <p class="text-xs text-base-content/60">Created {{ formatDate(config.created_at) }}</p>
+                <p class="text-xs text-base-content/70">Created {{ formatDate(config.created_at) }}</p>
               </div>
             </div>
             <div class="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto border-t border-base-content/20 pt-3 sm:pt-0 sm:border-t-0">
@@ -121,12 +121,12 @@
               </span>
               <div class="flex gap-2">
                 <button @click="openEditor(config)"
-                        class="p-2 text-base-content/60 hover:text-blue-400 hover:bg-base-300 rounded transition-colors"
+                        class="p-2 text-base-content/70 hover:text-blue-400 hover:bg-base-300 rounded transition-colors"
                         title="Edit Configuration">
                   <Icon name="mdi:pencil" size="16" />
                 </button>
                 <button @click="deleteConfig(config)"
-                        class="p-2 text-base-content/60 hover:text-red-400 hover:bg-base-300 rounded transition-colors"
+                        class="p-2 text-base-content/70 hover:text-red-400 hover:bg-base-300 rounded transition-colors"
                         title="Delete Configuration">
                   <Icon name="mdi:delete" size="16" />
                 </button>
@@ -141,7 +141,7 @@
     <NativeDialog v-model="showCreateConfig">
       <div v-if="showCreateConfig" class="space-y-6">
         <div class="flex items-center justify-between">
-          <h3 class="text-white font-semibold flex items-center gap-2">
+          <h3 class="text-base-content font-semibold flex items-center gap-2">
             <Icon name="mdi:plus" size="20" />
             Create New Caddy Configuration
           </h3>
@@ -170,11 +170,11 @@
 
         <div class="flex justify-end gap-3">
           <button @click="showCreateConfig = false"
-                  class="px-4 py-2 text-base-content/60 hover:text-white transition-colors">
+                  class="px-4 py-2 text-base-content/70 hover:text-base-content transition-colors">
             Cancel
           </button>
           <button @click="createConfig"
-                  class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors">
+                  class="px-4 py-2 btn btn-primary rounded-md transition-colors">
             Create Configuration
           </button>
         </div>
@@ -185,7 +185,7 @@
     <NativeDialog v-model="showEditor">
       <div v-if="showEditor" class="space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="text-white font-semibold flex items-center gap-2">
+          <h3 class="text-base-content font-semibold flex items-center gap-2">
             <Icon name="mdi:pencil" size="20" />
             Edit Caddy Configuration
           </h3>

@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between border-b border-base-300 pb-4">
       <div>
         <h1 class="text-2xl font-bold text-base-content">Container Registry</h1>
-        <p class="text-sm text-base-content/60 mt-1">Deploy pre-packaged manifests or launch custom Docker containers.</p>
+        <p class="text-sm text-base-content/70 mt-1">Deploy pre-packaged manifests or launch custom Docker containers.</p>
       </div>
       <nuxt-link to="/containerapps/custom" class="btn btn-primary btn-sm sm:btn-md gap-2">
         <Icon name="mdi:plus-circle" size="20" />
@@ -35,7 +35,7 @@
           </div>
           <div class="min-w-0">
             <h2 class="font-bold text-base-content text-base truncate group-hover:text-primary transition-colors">Custom App</h2>
-            <p class="text-xs text-base-content/60 mt-1 line-clamp-3">Run any pre-built image, write a raw Dockerfile, or deploy a custom Docker Compose template.</p>
+            <p class="text-xs text-base-content/70 mt-1 line-clamp-3">Run any pre-built image, write a raw Dockerfile, or deploy a custom Docker Compose template.</p>
           </div>
         </div>
         <div class="text-xs text-primary font-medium flex items-center gap-1 mt-auto">
@@ -56,7 +56,7 @@
           </div>
           <div class="min-w-0">
             <h2 class="font-bold text-base-content text-base truncate group-hover:text-primary transition-colors">{{ app.name }}</h2>
-            <p class="text-xs text-base-content/60 mt-1 line-clamp-3">{{ app.description }}</p>
+            <p class="text-xs text-base-content/70 mt-1 line-clamp-3">{{ app.description }}</p>
           </div>
         </div>
         

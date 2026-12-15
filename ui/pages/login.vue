@@ -7,7 +7,7 @@
           <!-- Header -->
           <div class="text-center mb-8">
               <img @click="navigateTo('/')" class="mx-auto cursor-pointer" src="/newlogo.svg" width="260" />
-            <p class="text-base-content/60 mt-2">Sign in to your account</p>
+            <p class="text-base-content/70 mt-2">Sign in to your account</p>
           </div>
 
           <!-- Login Form -->

@@ -3,7 +3,7 @@
 		<div class="space-y-2">
 			<h1 class="text-xl font-semibold text-base-content">Applications</h1>
 			<div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-				<p class="text-base-content/60 text-sm">Manage your web applications and create new installations</p>
+				<p class="text-base-content/70 text-sm">Manage your web applications and create new installations</p>
 				<div class="flex flex-wrap gap-2 w-full md:w-auto items-center">
 					<!-- Search -->
 					<div class="relative w-full sm:w-auto flex-1 sm:flex-none">
@@ -26,7 +26,7 @@
 					</select>
 					
 					<!-- Create Button -->
-					<button @click="navigateTo('/registry')" 
+					<button @click="navigateTo('/containerapps')" 
 							class="px-4 py-2 btn btn-primary rounded-md transition-colors flex items-center gap-2 w-full sm:w-auto justify-center text-sm">
 						<Icon name="mdi:plus" size="20" />
 						Install Application
@@ -50,7 +50,7 @@
 							<Icon :name="getAppIcon(app)" size="32" class="text-base-content/70" />
 							<div>
 								<h3 class="font-bold text-base-content">{{ app.display_name }}</h3>
-								<p class="text-base-content/60 text-sm">{{ app.description }}</p>
+								<p class="text-base-content/70 text-sm">{{ app.description }}</p>
 							</div>
 						</div>
 						<div class="flex items-center gap-2">
@@ -81,7 +81,7 @@
 								@click.stop="toggleAppStatus(app)"
 								:disabled="statusLoading === app.id"
 								:class="isAppActive(app.status) ? 'btn-warning' : 'btn-primary'"
-								class="px-3 py-1 text-xs rounded flex items-center gap-1 disabled:opacity-50"
+								class="btn btn-xs px-3 py-1 text-xs rounded flex items-center gap-1 disabled:opacity-50"
 						>
 							<Icon 
 									:name="statusLoading === app.id ? 'mdi:loading' : (isAppActive(app.status) ? 'mdi:stop' : 'mdi:play')" 
@@ -104,28 +104,28 @@
 					</div>
 					<div class="grid grid-cols-2 gap-4 text-sm">
 						<div class="space-y-1">
-							<span class="text-base-content/60">Provider:</span>
+							<span class="text-base-content/70">Provider:</span>
 							<p class="text-base-content/80 capitalize">{{ app.provider }}</p>
 						</div>
 						<div class="space-y-1">
-							<span class="text-base-content/60">Domain:</span>
+							<span class="text-base-content/70">Domain:</span>
 							<p class="text-base-content/80 font-mono">{{ app.domain || 'Not set' }}</p>
 						</div>
 						<div class="space-y-1">
-							<span class="text-base-content/60">Runtime:</span>
+							<span class="text-base-content/70">Runtime:</span>
 							<p class="text-base-content/80">{{ app.runtime }}</p>
 						</div>
 					</div>
 					
 					<!-- Path -->
 					<div class="space-y-1">
-						<span class="text-base-content/60">Path:</span>
+						<span class="text-base-content/70">Path:</span>
 						<p class="text-base-content/80 font-mono text-xs bg-base-300 p-2 rounded">{{ app.path }}</p>
 					</div>
 					
 					<!-- Deployment Method -->
 					<div class="flex items-center gap-2 text-sm">
-						<span class="text-base-content/60">Deployed via:</span>
+						<span class="text-base-content/70">Deployed via:</span>
 						<span class="px-2 py-1 bg-base-300 rounded text-xs capitalize">{{ app.deploy_method }}</span>
 					</div>
 				</div>
@@ -138,12 +138,12 @@
 			<h3 class="text-slate-300 text-lg font-medium mb-2">
 				{{ searchQuery || statusFilter ? 'No Applications Found' : 'No Applications Installed' }}
 			</h3>
-			<p class="text-base-content/60 mb-4">
+			<p class="text-base-content/70 mb-4">
 				{{ searchQuery || statusFilter ? 'Try adjusting your search or filters' : 'Get started by installing your first application' }}
 			</p>
 			<button 
 					v-if="!searchQuery && !statusFilter"
-					@click="navigateTo('/registry')"
+					@click="navigateTo('/containerapps')"
 					class="px-6 py-2 btn btn-primary rounded-md flex items-center gap-2 mx-auto"
 			>
 				<Icon name="mdi:plus" size="20" />
@@ -153,8 +153,8 @@
 
 		<!-- Loading State -->
 		<div v-if="loading" class="text-center py-12">
-			<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
-			<p class="text-base-content/60">Loading applications...</p>
+			<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/70 mx-auto mb-4" />
+			<p class="text-base-content/70">Loading applications...</p>
 		</div>
 	</div>
 </template>

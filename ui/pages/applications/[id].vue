@@ -2,8 +2,8 @@
 	<div class="px-4 py-3 sm:px-6 sm:py-4 space-y-6 sm:space-y-8">
 		<!-- Loading State -->
 		<div v-if="loading" class="text-center py-12">
-			<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
-			<p class="text-base-content/60">Loading application details...</p>
+			<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/70 mx-auto mb-4" />
+			<p class="text-base-content/70">Loading application details...</p>
 		</div>
 
 		<!-- Application Details -->
@@ -14,7 +14,7 @@
 					<Icon :name="getAppIcon(application.provider)" size="40" class="text-base-content/70 flex-shrink-0" />
 					<div class="min-w-0">
 						<h1 class="text-2xl font-bold text-base-content truncate">{{ application.display_name }}</h1>
-						<p class="text-base-content/60 truncate">{{ application.description }}</p>
+						<p class="text-base-content/70 truncate">{{ application.description }}</p>
 					</div>
 				</div>
 				<div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end border-t border-base-300/30 pt-3 sm:pt-0 sm:border-t-0">
@@ -42,7 +42,7 @@
 						@click="toggleAppStatus()"
 						:disabled="statusLoading"
 						:class="isAppActive(application.status) ? 'btn-warning' : 'btn-primary'"
-						class="px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
+						class="btn px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
 				>
 					<Icon 
 							:name="statusLoading ? 'mdi:loading' : (isAppActive(application.status) ? 'mdi:stop' : 'mdi:play')" 
@@ -59,6 +59,14 @@
 				>
 					<Icon name="mdi:restart" size="16" />
 					Restart
+				</button>
+
+				<button 
+						@click="openLogs()"
+						class="px-4 py-2 btn btn-neutral rounded flex items-center gap-2"
+				>
+					<Icon name="mdi:text-box-outline" size="16" />
+					Logs
 				</button>
 				
 				<button 
@@ -78,7 +86,7 @@
 						v-if="application.domain"
 						@click="republishWebConfig()"
 						:disabled="webConfigLoading"
-						class="px-4 py-2 btn btn-outline btn-secondary rounded flex items-center gap-2 disabled:opacity-50"
+						class="px-4 py-2 btn btn-outline rounded flex items-center gap-2 disabled:opacity-50"
 						title="Republish and reload web server configuration (Caddy)"
 				>
 					<Icon 
@@ -105,21 +113,21 @@
 					<h3 class="font-semibold text-base-content mb-3">Basic Information</h3>
 					<div class="space-y-2 text-sm">
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Provider:</span>
+							<span class="text-base-content/70">Provider:</span>
 							<span class="text-base-content/80 capitalize">{{ application.provider }}</span>
 						</div>
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Version:</span>
+							<span class="text-base-content/70">Version:</span>
 							<span class="text-base-content/80">{{ application.version }}</span>
 						</div>
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Status:</span>
+							<span class="text-base-content/70">Status:</span>
 							<span :class="getStatusClass(application.status)" class="px-2 py-1 text-xs rounded-full capitalize">
 								{{ application.status }}
 							</span>
 						</div>
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Deploy Method:</span>
+							<span class="text-base-content/70">Deploy Method:</span>
 							<span class="text-base-content/80 capitalize">{{ application.deploy_method }}</span>
 						</div>
 					</div>
@@ -130,15 +138,15 @@
 					<h3 class="font-semibold text-base-content mb-3">Technical Stack</h3>
 					<div class="space-y-2 text-sm">
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Runtime:</span>
+							<span class="text-base-content/70">Runtime:</span>
 							<span class="text-base-content/80">{{ application.runtime }}</span>
 						</div>
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Web Server:</span>
+							<span class="text-base-content/70">Web Server:</span>
 							<span class="text-base-content/80">{{ application.webserver }}</span>
 						</div>
 						<div class="flex justify-between">
-							<span class="text-base-content/60">Process Manager:</span>
+							<span class="text-base-content/70">Process Manager:</span>
 							<span class="text-base-content/80">{{ application.process_manager }}</span>
 						</div>
 					</div>
@@ -149,13 +157,13 @@
 					<h3 class="font-semibold text-base-content mb-3">Location & Ingress</h3>
 					<div class="space-y-2 text-sm">
 						<div>
-							<span class="text-base-content/60 block mb-1">Ingress Endpoint:</span>
+							<span class="text-base-content/70 block mb-1">Ingress Endpoint:</span>
 							<p class="text-base-content/80 font-mono bg-base-300 p-2 rounded">
 								{{ application.domain || 'Direct TCP/IP Service' }}
 							</p>
 						</div>
 						<div>
-							<span class="text-base-content/60 block mb-1">Path:</span>
+							<span class="text-base-content/70 block mb-1">Path:</span>
 							<p class="text-base-content/80 font-mono text-xs bg-base-300 p-2 rounded">
 								{{ application.path }}
 							</p>
@@ -178,7 +186,7 @@
 							<Icon :name="getCommandIcon(key)" size="20" class="text-primary-500" />
 							<h4 class="font-medium text-base-content">{{ cmd.label }}</h4>
 						</div>
-						<p class="text-xs text-base-content/60">{{ cmd.help }}</p>
+						<p class="text-xs text-base-content/70">{{ cmd.help }}</p>
 					</div>
 				</div>
 			</div>
@@ -197,7 +205,7 @@
 					</div>
 				</div>
 				<BackupSchedule ref="backupSchedule" :app-id="application.id" />
-				<p v-if="!backups" class="text-sm text-base-content/60">Loading…</p>
+				<p v-if="!backups" class="text-sm text-base-content/70">Loading…</p>
 				<BackupList v-else :backups="backups" />
 			</div>
 
@@ -229,82 +237,45 @@
 							<Icon :name="getFileIcon(file.path)" size="20" class="text-primary-500" />
 							<h4 class="font-medium text-base-content">{{ file.path }}</h4>
 						</div>
-						<p class="text-xs text-base-content/60">{{ file.description }}</p>
+						<p class="text-xs text-base-content/70">{{ file.description }}</p>
 					</div>
 				</div>
 			</div>
 
-			<!-- Status & Logs -->
-			<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-				<!-- Containers -->
-				<div v-if="application.runtime === 'docker'" class="card p-4 bg-base-200">
-					<h3 class="font-semibold text-base-content mb-3">Containers</h3>
-					<div v-if="!liveApp" class="text-center py-4">
-						<Icon name="mdi:loading" size="24" class="animate-spin text-base-content/60 mx-auto mb-2" />
-						<p class="text-base-content/60 text-sm">Checking status...</p>
-					</div>
-					<div v-else class="space-y-2 text-sm">
-						<p v-if="getStatusHelp(liveApp.status)" class="text-base-content/60">{{ getStatusHelp(liveApp.status) }}</p>
-						<p v-if="!liveApp.containers.length" class="text-base-content/60">This app has no containers</p>
+			<!-- Containers -->
+			<div v-if="application.runtime === 'docker'" class="card p-4 bg-base-200">
+				<h3 class="font-semibold text-base-content mb-3">Containers</h3>
+				<div v-if="!liveApp" class="text-center py-4">
+					<Icon name="mdi:loading" size="24" class="animate-spin text-base-content/70 mx-auto mb-2" />
+					<p class="text-base-content/70 text-sm">Checking status...</p>
+				</div>
+				<div v-else class="space-y-2 text-sm">
+					<p v-if="getStatusHelp(liveApp.status)" class="text-base-content/70">{{ getStatusHelp(liveApp.status) }}</p>
+					<p v-if="!liveApp.containers.length" class="text-base-content/70">This app has no containers</p>
+					<div class="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2">
 						<div v-for="c in liveApp.containers" :key="c.id" class="bg-base-300 p-3 rounded space-y-2">
 							<div class="flex justify-between gap-4">
 								<div class="min-w-0">
 									<div class="font-medium">{{ c.service || c.name }}</div>
-									<div class="text-xs font-mono text-base-content/60 truncate" :title="c.image">{{ c.image }}</div>
+									<div class="text-xs font-mono text-base-content/70 truncate" :title="c.image">{{ c.image }}</div>
 								</div>
 								<div class="text-right text-xs flex-shrink-0">
 									<div :class="getContainerClass(c)" class="font-medium">{{ getContainerState(c) }}</div>
-									<div v-if="c.started_at" class="text-base-content/60">since {{ formatDate(c.started_at) }}</div>
+									<div v-if="c.started_at" class="text-base-content/70">since {{ formatDate(c.started_at) }}</div>
 									<div v-if="c.restarts" class="text-warning">{{ c.restarts }} restarts</div>
 								</div>
 							</div>
 							<div v-if="c.memory !== undefined" class="flex gap-6 text-xs">
 								<span title="100% is one CPU core">
-									<span class="text-base-content/60">CPU</span>
+									<span class="text-base-content/70">CPU</span>
 									{{ c.cpu_percent === undefined ? '…' : `${c.cpu_percent.toFixed(1)}%` }}
 								</span>
 								<span>
-									<span class="text-base-content/60">Memory</span>
+									<span class="text-base-content/70">Memory</span>
 									{{ formatBytes(c.memory) }}<template v-if="c.memory_limit"> of {{ formatBytes(c.memory_limit) }}</template>
 								</span>
 							</div>
 						</div>
-					</div>
-				</div>
-
-				<!-- Recent Logs -->
-				<div class="card p-4 bg-base-200">
-					<div class="flex items-center justify-between mb-3">
-						<h3 class="font-semibold text-base-content">Recent Logs</h3>
-						<button 
-								@click="loadLogs()"
-								:disabled="logsLoading"
-								class="px-3 py-1 text-xs btn btn-secondary rounded flex items-center gap-1 disabled:opacity-50"
-						>
-							<Icon 
-									:name="logsLoading ? 'mdi:loading' : 'mdi:refresh'" 
-									:size="14" 
-									:class="logsLoading ? 'animate-spin' : ''" 
-							/>
-							Refresh
-						</button>
-					</div>
-					<div v-if="logsLoading" class="text-center py-4">
-						<Icon name="mdi:loading" size="20" class="animate-spin text-base-content/60 mx-auto mb-2" />
-						<p class="text-base-content/60 text-sm">Loading logs...</p>
-					</div>
-					<div v-else-if="logs" class="space-y-1">
-						<div 
-								v-for="(log, index) in logs.slice(-10)" 
-								:key="index"
-								class="text-xs font-mono bg-base-300 p-2 rounded border-l-4"
-								:class="getLogLevelClass(log)"
-						>
-							{{ log }}
-						</div>
-					</div>
-					<div v-else class="text-center py-4">
-						<p class="text-base-content/60 text-sm">No logs available</p>
 					</div>
 				</div>
 			</div>
@@ -314,18 +285,56 @@
 		<div v-else class="text-center py-12">
 			<Icon name="mdi:alert-circle" size="64" class="text-red-500 mx-auto mb-4" />
 			<h3 class="text-red-500 text-lg font-medium mb-2">Application Not Found</h3>
-			<p class="text-base-content/60 mb-4">The application you're looking for doesn't exist or you don't have permission to view it.</p>
+			<p class="text-base-content/70 mb-4">The application you're looking for doesn't exist or you don't have permission to view it.</p>
 			<button @click="navigateTo('/applications')" class="px-6 py-2 btn btn-primary rounded-md">
 				Back to Applications
 			</button>
 		</div>
 	</div>
 
+	<!-- Logs Dialog -->
+	<NativeDialog v-model="showLogsDialog">
+		<div class="space-y-3 w-[min(56rem,85vw)]">
+			<div class="flex items-center justify-between gap-4 pr-4">
+				<h2 class="text-base-content font-semibold text-lg">Recent Logs</h2>
+				<button 
+						@click="loadLogs()"
+						:disabled="logsLoading"
+						class="btn btn-sm btn-secondary flex items-center gap-1"
+				>
+					<Icon 
+							:name="logsLoading ? 'mdi:loading' : 'mdi:refresh'" 
+							:size="14" 
+							:class="logsLoading ? 'animate-spin' : ''" 
+					/>
+					Refresh
+				</button>
+			</div>
+			<div v-if="logsLoading && !logs.length" class="text-center py-4">
+				<Icon name="mdi:loading" size="20" class="animate-spin text-base-content/70 mx-auto mb-2" />
+				<p class="text-base-content/70 text-sm">Loading logs...</p>
+			</div>
+			<div v-else-if="logs.length" class="space-y-1">
+				<div 
+						v-for="(log, index) in logs" 
+						:key="index"
+						class="text-xs font-mono bg-base-300 p-2 rounded border-l-4 whitespace-pre-wrap break-all"
+						:class="getLogLevelClass(log)"
+				>
+					{{ log }}
+				</div>
+			</div>
+			<div v-else class="text-center py-4">
+				<p class="text-base-content/70 text-sm">No logs available</p>
+			</div>
+		</div>
+	</NativeDialog>
+
 	<!-- Delete Confirmation Dialog -->
 	<NativeDialog v-model="showDeleteDialog">
 			<div class="space-y-4">
 				<h2 class="text-base-content font-semibold text-lg">Delete Application</h2>
-				<p class="text-base-content/60">Are you sure you want to delete this application? This action cannot be undone. Its backups are kept; you can download and delete them on the Backups page.</p>
+				<p class="text-base-content/70">Are you sure you want to delete this application? This action cannot be undone. Its backups are kept; you can download and delete them on the Backups page.</p>
 				
 				<div class="space-y-2">
 					<label class="flex items-center gap-2">
@@ -371,7 +380,7 @@
 				/>
 				Execute: {{ currentCommand?.label }}
 			</h2>
-			<p v-if="!commandResult && !commandLoading" class="text-base-content/60 text-sm">{{ currentCommand?.help }}</p>
+			<p v-if="!commandResult && !commandLoading" class="text-base-content/70 text-sm">{{ currentCommand?.help }}</p>
 			
 			<!-- Input for arguments -->
 			<div v-if="!commandResult && !commandLoading && currentCommand?.args && currentCommand.args.length" class="space-y-4">
@@ -391,8 +400,8 @@
 
 			<!-- Loading state -->
 			<div v-if="commandLoading" class="text-center py-6">
-				<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
-				<p class="text-base-content/60">Executing command...</p>
+				<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/70 mx-auto mb-4" />
+				<p class="text-base-content/70">Executing command...</p>
 			</div>
 			
 			<!-- Execution Result -->
@@ -410,7 +419,7 @@
 
 				<!-- Output Log -->
 				<div v-if="commandResult.output" class="mt-2">
-					<div class="text-[11px] font-semibold text-base-content/60 mb-1">Output:</div>
+					<div class="text-[11px] font-semibold text-base-content/70 mb-1">Output:</div>
 					<pre class="bg-base-100 border border-base-300 rounded p-2 text-xs font-mono text-base-content/90 whitespace-pre-wrap max-h-72 overflow-y-auto">{{ commandResult.output }}</pre>
 				</div>
 
@@ -440,8 +449,8 @@
 			</h2>
 			
 			<div v-if="fileSaving" class="text-center py-4">
-				<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/60 mx-auto mb-4" />
-				<p class="text-base-content/60">Saving file...</p>
+				<Icon name="mdi:loading" size="32" class="animate-spin text-base-content/70 mx-auto mb-4" />
+				<p class="text-base-content/70">Saving file...</p>
 			</div>
 			
 			<div v-else class="space-y-3">
@@ -497,6 +506,7 @@ const commandLoading = ref(false)
 const commandResult = ref(null)
 const commandArgsMap = ref({})
 const showDeleteDialog = ref(false)
+const showLogsDialog = ref(false)
 const showCommandDialog = ref(false)
 const showFileEditorDialog = ref(false)
 const currentCommand = ref(null)
@@ -645,8 +655,8 @@ const loadLogs = async () => {
 
 	logsLoading.value = true
 	try {
-		const response = await useNuxtApp().$api.get(`/applications/${application.value.id}/logs`, { params: { lines: 50 } })
-		logs.value = response.data.logs ? response.data.logs.split('\n') : []
+		const response = await useNuxtApp().$api.get(`/applications/${application.value.id}/logs`, { params: { lines: 200 } })
+		logs.value = response.data.logs ? response.data.logs.split('\n').filter(Boolean) : []
 	} catch (error) {
 		console.error('Failed to load logs:', error)
 		snackbar.add({
@@ -656,6 +666,11 @@ const loadLogs = async () => {
 	} finally {
 		logsLoading.value = false
 	}
+}
+
+const openLogs = () => {
+	showLogsDialog.value = true
+	loadLogs()
 }
 
 // Application actions
@@ -898,7 +913,6 @@ const formatDate = (dateString) => {
 // Load on mount
 onMounted(async () => {
 	await loadApplication() // the others need the application
-	loadLogs()
 	loadEditableFiles()
 })
 </script>

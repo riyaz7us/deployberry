@@ -1,13 +1,13 @@
 <template>
 	<div class="space-y-2 text-sm">
-		<p v-if="!backups.length" class="text-base-content/60">No backups yet</p>
+		<p v-if="!backups.length" class="text-base-content/70">No backups yet</p>
 		<div v-for="b in backups" :key="b.id" class="bg-base-300 p-3 rounded space-y-2">
 			<div class="flex flex-wrap justify-between gap-2">
 				<div class="min-w-0">
 					<div class="font-medium">
-						<template v-if="showApp">{{ b.app_name }}<span v-if="!b.app_exists" class="text-base-content/60"> (deleted)</span> · </template>{{ formatDate(b.created_at) }}
+						<template v-if="showApp">{{ b.app_name }}<span v-if="!b.app_exists" class="text-base-content/70"> (deleted)</span> · </template>{{ formatDate(b.created_at) }}
 					</div>
-					<div class="text-xs text-base-content/60">
+					<div class="text-xs text-base-content/70">
 						<template v-if="b.trigger === 'before-restore'">Made before a restore · </template>
 						<template v-else-if="b.trigger === 'scheduled'">Scheduled · </template>
 						<template v-if="b.size">{{ formatBytes(b.size) }} · </template>{{ places(b) }}
@@ -40,7 +40,7 @@
 			<ul v-if="b.warnings.length" class="text-xs text-warning list-disc pl-4">
 				<li v-for="warning in b.warnings" :key="warning" class="break-words">{{ warning }}</li>
 			</ul>
-			<details v-if="b.contents.length" class="text-xs text-base-content/60">
+			<details v-if="b.contents.length" class="text-xs text-base-content/70">
 				<summary class="cursor-pointer">Contents</summary>
 				<ul class="list-disc pl-4 pt-1"><li v-for="item in b.contents" :key="item">{{ item }}</li></ul>
 			</details>
@@ -56,7 +56,7 @@
 			</p>
 			<label class="flex items-start gap-2 text-sm">
 				<input type="checkbox" v-model="safetyBackup" class="checkbox checkbox-sm">
-				<span>Back up the current state first<span class="block text-xs text-base-content/60">Turn this off only if the app is too broken to be backed up</span></span>
+				<span>Back up the current state first<span class="block text-xs text-base-content/70">Turn this off only if the app is too broken to be backed up</span></span>
 			</label>
 			<div class="flex justify-end gap-2">
 				<button @click="restoring = null" class="btn btn-ghost">Cancel</button>

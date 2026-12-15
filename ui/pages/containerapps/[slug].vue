@@ -9,7 +9,7 @@
           <h1 class="text-3xl font-bold text-base-content">{{ slug === 'custom' ? 'Deploy Custom Container' :
             (requirements.app || slug) }}</h1>
         </div>
-        <p class="text-base-content/60 text-sm">Configure and launch your containerized service using Docker Compose
+        <p class="text-base-content/70 text-sm">Configure and launch your containerized service using Docker Compose
           orchestration</p>
       </div>
 
@@ -40,7 +40,7 @@
         <div v-if="step === 1" class="card bg-base-100 shadow-xl border border-base-300 p-6 sm:p-8 space-y-6">
           <div>
             <h2 class="text-xl font-bold text-base-content">Deployment Options</h2>
-            <p class="text-xs text-base-content/60 mt-1">Setup the source, routing, database, and custom environment
+            <p class="text-xs text-base-content/70 mt-1">Setup the source, routing, database, and custom environment
               parameters.</p>
           </div>
 
@@ -75,7 +75,7 @@
               <!-- Git Source Sub-flow -->
               <div v-if="customSource === 'git'" class="space-y-4 pt-3 border-t border-base-300">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-xs text-base-content/60">
+                  <span class="text-xs text-base-content/70">
                     Supports public HTTPS, tokens, or private SSH repos.
                   </span>
                   <SSHKeyManager />
@@ -154,7 +154,7 @@
 
                 <!-- Default when not inspected yet -->
                 <div v-else class="p-4 bg-base-200/60 rounded-xl border border-dashed border-base-300 text-center">
-                  <p class="text-xs text-base-content/60">
+                  <p class="text-xs text-base-content/70">
                     <Icon name="mdi:information-outline" class="inline-block mr-1 text-primary" size="16" />
                     Click <strong>Inspect Repository</strong> above to auto-detect if this project uses <strong>Docker Compose</strong> or a <strong>Dockerfile</strong>.
                   </p>
@@ -315,7 +315,7 @@
               </div>
 
               <div>
-                <p class="text-xs text-base-content/60 mb-2">Define custom environment variables passed into the container stack (.env format).</p>
+                <p class="text-xs text-base-content/70 mb-2">Define custom environment variables passed into the container stack (.env format).</p>
                 <textarea v-model="installForm.env_content"
                   class="textarea textarea-bordered w-full font-mono text-xs h-32"
                   placeholder="PORT=8080&#10;DATABASE_URL=postgres://user:pass@db:5432/app&#10;SECRET_KEY=your-secret-key"></textarea>
@@ -328,7 +328,7 @@
                   <input v-model="installForm.profiles" type="text"
                     class="input input-sm input-bordered w-full max-w-sm"
                     placeholder="e.g. seed, worker (comma-separated)" />
-                  <div v-if="detectedProfiles.length" class="flex items-center gap-1.5 text-xs text-base-content/60">
+                  <div v-if="detectedProfiles.length" class="flex items-center gap-1.5 text-xs text-base-content/70">
                     <span>Detected:</span>
                     <button v-for="prof in detectedProfiles" :key="prof" type="button" @click="addProfile(prof)"
                       class="badge badge-outline badge-primary hover:badge-neutral cursor-pointer text-xs">
@@ -360,13 +360,13 @@
         <div v-else-if="step === 2" class="card bg-base-100 shadow-xl border border-base-300 p-6 sm:p-8 space-y-6">
           <div>
             <h2 class="text-xl font-bold text-base-content">Deployment Review</h2>
-            <p class="text-xs text-base-content/60 mt-1">Review the configurations before initiating Docker Compose deployment.
+            <p class="text-xs text-base-content/70 mt-1">Review the configurations before initiating Docker Compose deployment.
             </p>
           </div>
 
           <div class="bg-base-200 rounded-xl p-5 space-y-3 text-sm">
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
-              <span class="font-semibold text-base-content/60">Application:</span>
+              <span class="font-semibold text-base-content/70">Application:</span>
               <span class="col-span-2 font-medium text-base-content">
                 <template v-if="slug === 'custom'">
                   <span v-if="customSource === 'git'">
@@ -385,24 +385,24 @@
               </span>
             </div>
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
-              <span class="font-semibold text-base-content/60">Network Ingress:</span>
+              <span class="font-semibold text-base-content/70">Network Ingress:</span>
               <span class="col-span-2 font-mono text-primary font-bold">
                 {{ installForm.domain ? installForm.domain : `Direct TCP/IP (Port ${installForm.container_port || 'Auto'})` }}
               </span>
             </div>
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2">
-              <span class="font-semibold text-base-content/60">Host Directory:</span>
+              <span class="font-semibold text-base-content/70">Host Directory:</span>
               <span class="col-span-2 font-mono text-base-content">
                 {{ installForm.path }}/{{ installForm.domain || installForm.appName }}
               </span>
             </div>
 
             <div class="grid grid-cols-3 gap-2 border-b border-base-300 pb-2" v-if="installForm.container_port">
-              <span class="font-semibold text-base-content/60">{{ installForm.domain ? 'Target Proxy Port:' : 'Direct Service Port:' }}</span>
+              <span class="font-semibold text-base-content/70">{{ installForm.domain ? 'Target Proxy Port:' : 'Direct Service Port:' }}</span>
               <span class="col-span-2 font-mono text-base-content">{{ installForm.container_port }}</span>
             </div>
             <div class="grid grid-cols-3 gap-2" v-if="installForm.profiles">
-              <span class="font-semibold text-base-content/60">Active Profiles:</span>
+              <span class="font-semibold text-base-content/70">Active Profiles:</span>
               <span class="col-span-2 font-mono text-primary font-bold">{{ installForm.profiles }}</span>
             </div>
           </div>

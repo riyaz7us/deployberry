@@ -3,7 +3,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<div>
 				<div class="font-medium">{{ saved?.enabled ? describeCron(saved.cron) : 'No scheduled backups' }}</div>
-				<div v-if="saved?.enabled" class="text-xs text-base-content/60">
+				<div v-if="saved?.enabled" class="text-xs text-base-content/70">
 					Next: {{ formatDate(saved.next_run_at) }} · {{ describeRetention() }}
 				</div>
 			</div>
@@ -40,7 +40,7 @@
 					<span class="block text-xs font-semibold">Minute, hour, day, month, weekday</span>
 					<input v-model="form.cron" required class="input input-sm input-bordered font-mono" placeholder="0 3 * * *" />
 				</label>
-				<p class="text-xs text-base-content/60 pb-2">Server time, now {{ serverTime }}</p>
+				<p class="text-xs text-base-content/70 pb-2">Server time, now {{ serverTime }}</p>
 			</div>
 
 			<label class="flex items-center gap-2 text-xs">
@@ -57,7 +57,7 @@
 					</label>
 				</div>
 			</div>
-			<p class="text-xs text-base-content/60">
+			<p class="text-xs text-base-content/70">
 				A backup is deleted when none of these numbers covers it any more. "Daily" keeps the last backup of a day, and so on.
 				Backups you make yourself are never deleted automatically.
 			</p>
