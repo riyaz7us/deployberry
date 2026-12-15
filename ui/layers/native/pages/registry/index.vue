@@ -17,7 +17,7 @@ useHead({ title: 'Application Registry' })
 const apps = ref([]);
 onMounted(() => {
   useNuxtApp()
-    .$axiosApi.get("/registry/")
+    .$api.get("/registry/")
     .then((res) => {
       apps.value = res.data?.apps;
     });

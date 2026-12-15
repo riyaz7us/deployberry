@@ -322,7 +322,7 @@ async function loadConfig() {
   error.value = null
   
   try {
-    const response = await useNuxtApp().$axiosApi.get('/languages/php/config')
+    const response = await useNuxtApp().$api.get('/languages/php/config')
     config.value = response.data.data
     iniPath.value = response.data.ini_path
   } catch (err) {
@@ -361,7 +361,7 @@ async function saveConfig() {
   savingConfig.value = true
   
   try {
-    await useNuxtApp().$axiosApi.post('/languages/php/config', editConfig.value)
+    await useNuxtApp().$api.post('/languages/php/config', editConfig.value)
     
     snackbar.add({
       type: 'success',

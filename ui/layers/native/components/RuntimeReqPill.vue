@@ -61,7 +61,7 @@ const installRuntime = async () => {
       ? `/${baseEndpoint}/${props.runtime.name}/install`
       : `/${baseEndpoint}/${props.runtime.name}/install?version=${encodeURIComponent(version)}`
     
-    const response = await useNuxtApp().$axiosApi.post(url)
+    const response = await useNuxtApp().$api.post(url)
     
     if (!response.data.success) {
       const errData = response.data || {}
@@ -90,7 +90,7 @@ const installRuntime = async () => {
       version: version
     })
   } catch (error) {
-    const errRes = useNuxtApp().$axiosApi.getError(error);
+    const errRes = useNuxtApp().$api.getError(error);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed to install ${props.runtime.name}`,

@@ -289,7 +289,7 @@ const loadRequirements = async () => {
     error.value = '';
     
     // Fetch requirements
-    const reqResponse = await useNuxtApp().$axiosApi.get(`/registry/${slug}/requirements`);
+    const reqResponse = await useNuxtApp().$api.get(`/registry/${slug}/requirements`);
     if (reqResponse.data.success) {
       requirements.value = reqResponse.data;
       
@@ -423,7 +423,7 @@ const installApplication = async () => {
       databaseEngine: requirements.value.database?.selected || ''
     };
 
-    const response = await useNuxtApp().$axiosApi.post(`/registry/${slug}/install`, payload);
+    const response = await useNuxtApp().$api.post(`/registry/${slug}/install`, payload);
     
     if (response.data.success) {
       installStatus.value = {
@@ -454,7 +454,7 @@ const installApplication = async () => {
       };
     }
   } catch (err) {
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     installStatus.value = {
       success: false,
       message: errRes.message || 'Installation failed',

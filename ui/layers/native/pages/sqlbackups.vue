@@ -118,7 +118,7 @@
 <script setup>
 useHead({ title: 'Database Backups' })
 import { ref, onMounted } from 'vue'
-const { $axiosApi } = useNuxtApp()
+const { $api } = useNuxtApp()
 const route = useRoute()
 
 const database = ref(route.query.database || '')
@@ -129,7 +129,7 @@ const cronSchedule = ref('')
 
 const loadBackups = async () => {
   try {
-    const response = await $axiosApi.get(`/sql/backups?database=${database.value}`)
+    const response = await $api.get(`/sql/backups?database=${database.value}`)
     if (response.data.success) {
       backups.value = response.data.backups
     }
@@ -140,7 +140,7 @@ const loadBackups = async () => {
 
 const loadCrons = async () => {
   try {
-    const response = await $axiosApi.get(`/sql/backup/crons?database=${database.value}`)
+    const response = await $api.get(`/sql/backup/crons?database=${database.value}`)
     if (response.data.success) {
       crons.value = response.data.crons
     }
@@ -151,7 +151,7 @@ const loadCrons = async () => {
 
 const createBackup = async () => {
   try {
-    await $axiosApi.post('/sql/backup/create', { database: database.value })
+    await $api.post('/sql/backup/create', { database: database.value })
     await loadBackups()
   } catch (error) {
     console.error('Error creating backup:', error)
@@ -162,7 +162,7 @@ const restoreBackup = async (backup) => {
   if (!confirm(`Are you sure you want to restore from backup ${backup.name}? This will overwrite the current database.`)) return
 
   try {
-    await $axiosApi.post('/sql/backup/restore', {
+    await $api.post('/sql/backup/restore', {
       database: database.value,
       backup_file: backup.path
     })
@@ -175,7 +175,7 @@ const deleteBackup = async (backup) => {
   if (!confirm(`Are you sure you want to delete backup ${backup.name}?`)) return
 
   try {
-    await $axiosApi.post('/sql/backup/delete', {
+    await $api.post('/sql/backup/delete', {
       database: database.value,
       backup_file: backup.path
     })
@@ -189,7 +189,7 @@ const scheduleBackup = async () => {
   if (!cronSchedule.value) return
 
   try {
-    await $axiosApi.post('/sql/backup/cron', {
+    await $api.post('/sql/backup/cron', {
       database: database.value,
       cron_string: cronSchedule.value
     })
@@ -205,7 +205,7 @@ const deleteCron = async (cron) => {
   if (!confirm('Are you sure you want to delete this backup schedule?')) return
 
   try {
-    await $axiosApi.delete(`/sql/backup/cron?database=${database.value}&cron=${cron}`)
+    await $api.delete(`/sql/backup/cron?database=${database.value}&cron=${cron}`)
     await loadCrons()
   } catch (error) {
     console.error('Error deleting cron:', error)

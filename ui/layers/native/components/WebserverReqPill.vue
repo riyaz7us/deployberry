@@ -78,7 +78,7 @@ const installWebserver = async (server) => {
   targetServer.value = server
 
   try {
-    const response = await useNuxtApp().$axiosApi.post(`/${server}/install`)
+    const response = await useNuxtApp().$api.post(`/${server}/install`)
 
     if (!response.data.success) {
       const errData = response.data || {}
@@ -103,7 +103,7 @@ const installWebserver = async (server) => {
 
     emit('installed', { type: 'webserver', name: server })
   } catch (error) {
-    const errRes = useNuxtApp().$axiosApi.getError(error)
+    const errRes = useNuxtApp().$api.getError(error)
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed to install ${server}`,

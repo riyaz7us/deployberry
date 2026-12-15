@@ -323,7 +323,7 @@
 
 <script setup>
 useHead({ title: 'SQL Manager' })
-const { $axiosApi } = useNuxtApp()
+const { $api } = useNuxtApp()
 const router = useRouter()
 
 // State variables
@@ -373,7 +373,7 @@ const credentials = ref({ username: '', password: '' })
 const dbType = ref('')
 
 const checkMySQLInstalled = () => {
-  $axiosApi.get('/databases/sql/installed')
+  $api.get('/databases/sql/installed')
     .then(response => {
       const data = response.data
       isInstalled.value = data.installed
@@ -387,7 +387,7 @@ const checkMySQLInstalled = () => {
 }
 
 const loadDatabases = () => {
-  $axiosApi.get('/databases/sql/databases')
+  $api.get('/databases/sql/databases')
     .then(response => {
       const data = response.data
       if (data.success) {
@@ -400,7 +400,7 @@ const loadDatabases = () => {
 }
 
 const loadUsers = () => {
-  $axiosApi.get('/databases/sql/users')
+  $api.get('/databases/sql/users')
     .then(response => {
       users.value = response.data.users
     })
@@ -413,7 +413,7 @@ const loadUsers = () => {
 const controlMySQL = (action) => {
   isLoading.value = true
   const dbKey = dbType.value || 'mysql'
-  $axiosApi.post(`/databases/${dbKey}/${action}`)
+  $api.post(`/databases/${dbKey}/${action}`)
     .then(() => {
       // Success - no additional action needed
     })
@@ -429,7 +429,7 @@ const controlMySQL = (action) => {
 const createDatabase = () => {
   if (!newDatabaseName.value) return
 
-  $axiosApi.post('/databases/sql/database/create', { name: newDatabaseName.value })
+  $api.post('/databases/sql/database/create', { name: newDatabaseName.value })
     .then(() => {
       showCreateDatabase.value = false
       newDatabaseName.value = ''
@@ -443,7 +443,7 @@ const createDatabase = () => {
 const deleteDatabase = (db) => {
   if (!confirm(`Are you sure you want to delete database ${db.name}?`)) return
 
-  $axiosApi.post('/databases/sql/database/delete', { database: db.name })
+  $api.post('/databases/sql/database/delete', { database: db.name })
     .then(() => {
       loadDatabases()
     })
@@ -456,7 +456,7 @@ const deleteDatabase = (db) => {
 const createUser = () => {
   if (!newUser.value.username || !newUser.value.password) return
 
-  $axiosApi.post('/databases/sql/user/create', newUser.value)
+  $api.post('/databases/sql/user/create', newUser.value)
     .then(() => {
       showCreateUser.value = false
       newUser.value = { username: '', password: '' }
@@ -470,7 +470,7 @@ const createUser = () => {
 const deleteUser = (user) => {
   if (!confirm(`Are you sure you want to delete user ${user.username}?`)) return
 
-  $axiosApi.post('/databases/sql/user/delete', { user: user.username })
+  $api.post('/databases/sql/user/delete', { user: user.username })
     .then(() => {
       loadUsers()
     })
@@ -495,7 +495,7 @@ const closePrivilegesModal = () => {
 const grantPrivileges = () => {
   if (!selectedUser.value || !selectedDatabase.value || !selectedPrivileges.value.length) return
 
-  $axiosApi.post('/databases/sql/privileges/grant', {
+  $api.post('/databases/sql/privileges/grant', {
     username: selectedUser.value.username,
     database: selectedDatabase.value,
     privileges: selectedPrivileges.value
@@ -511,7 +511,7 @@ const grantPrivileges = () => {
 const revokePrivileges = () => {
   if (!selectedUser.value || !selectedDatabase.value || !selectedPrivileges.value.length) return
 
-  $axiosApi.post('/databases/sql/privileges/revoke', {
+  $api.post('/databases/sql/privileges/revoke', {
     username: selectedUser.value.username,
     database: selectedDatabase.value,
     privileges: selectedPrivileges.value
@@ -535,7 +535,7 @@ const installMySQL = () => {
   }
 
   isInstalling.value = true
-  $axiosApi.post(`/databases/${installCredentials.value.type}/install`, installCredentials.value)
+  $api.post(`/databases/${installCredentials.value.type}/install`, installCredentials.value)
     .then(() => {
       showInstallModal.value = false
       checkMySQLInstalled()
@@ -556,7 +556,7 @@ const updateCredentials = () => {
   }
 
   isUpdating.value = true
-  $axiosApi.post('/databases/sql/credentials/update', credentials.value)
+  $api.post('/databases/sql/credentials/update', credentials.value)
     .then(() => {
       showCredentialsModal.value = false
       alert('Credentials updated successfully')
@@ -571,7 +571,7 @@ const updateCredentials = () => {
 }
 
 const loadCredentials = () => {
-  $axiosApi.get('/databases/sql/credentials')
+  $api.get('/databases/sql/credentials')
     .then(response => {
       const data = response.data
       credentials.value = {

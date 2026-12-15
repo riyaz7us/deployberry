@@ -237,7 +237,7 @@ func InstallSystemPackages(packages []manifest.SystemPackage) error {
 	res := shell.ExecuteCommand(fullCmd)
 	if res.Error != nil {
 		log.Printf("[executor] Installing packages [%s] failed after %v: %v", strings.Join(toInstall, ", "), time.Since(startTime), res.Error)
-		return fmt.Errorf("failed to install packages [%s]: %v\nOutput: %s", strings.Join(toInstall, ", "), res.Error, res.Output)
+		return fmt.Errorf("failed to install packages [%s]: %w", strings.Join(toInstall, ", "), res.Error)
 	}
 
 	log.Printf("[executor] Installed packages [%s] in %v", strings.Join(toInstall, ", "), time.Since(startTime))
@@ -308,7 +308,7 @@ func AcquireTools(tools []manifest.Tool) error {
 		res := shell.ExecuteCommand(installCmd)
 		if res.Error != nil {
 			log.Printf("[executor] Tool '%s' installation failed after %v: %v", tool.Name, time.Since(startTime), res.Error)
-			return fmt.Errorf("failed to acquire tool '%s': %v\nOutput: %s", tool.Name, res.Error, res.Output)
+			return fmt.Errorf("failed to acquire tool '%s': %w", tool.Name, res.Error)
 		}
 		log.Printf("[executor] Tool '%s' installed in %v", tool.Name, time.Since(startTime))
 	}

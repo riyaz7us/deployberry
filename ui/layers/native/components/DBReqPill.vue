@@ -80,7 +80,7 @@ const installDatabase = async () => {
       ? `/databases/${selectedDB.value}/install`
       : `/databases/${selectedDB.value}/install?version=${encodeURIComponent(version)}`
     
-    const response = await useNuxtApp().$axiosApi.post(url)
+    const response = await useNuxtApp().$api.post(url)
     
     if (!response.data.success) {
       const errData = response.data || {}
@@ -109,7 +109,7 @@ const installDatabase = async () => {
       version: version
     })
   } catch (error) {
-    const errRes = useNuxtApp().$axiosApi.getError(error);
+    const errRes = useNuxtApp().$api.getError(error);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed to install ${selectedDB.value}`,

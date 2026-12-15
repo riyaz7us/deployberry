@@ -17,7 +17,7 @@
         v-for="option in options"
         :key="option"
         :value="option"
-        :selected="option === modelValue || option === default"
+        :selected="option === modelValue || option === $props.default"
       >
         {{ option }}
       </option>

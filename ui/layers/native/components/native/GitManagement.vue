@@ -255,7 +255,7 @@ onMounted(() => {
 const refreshStatus = async () => {
   loading.value = true
   try {
-    const response = await useNuxtApp().$axiosApi.get(`/git/status?path=${encodeURIComponent(props.path)}`)
+    const response = await useNuxtApp().$api.get(`/git/status?path=${encodeURIComponent(props.path)}`)
     gitStatus.value = response.data
   } catch (error) {
     console.error('Failed to get git status:', error)
@@ -279,7 +279,7 @@ const executeGitOperation = async (action, branch = '') => {
       operationData.branch = branch
     }
 
-    const response = await useNuxtApp().$axiosApi.post('/git/operation', operationData)
+    const response = await useNuxtApp().$api.post('/git/operation', operationData)
 
     if (response.data.success) {
       lastOutput.value = response.data.output || response.data.message

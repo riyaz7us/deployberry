@@ -151,7 +151,7 @@ onMounted(() => {
 function loadOverview() {
   loadingOverview.value = true;
   useNuxtApp()
-    .$axiosApi.get("/databases")
+    .$api.get("/databases")
     .then((res) => {
       // Ensure we have an object even if the response is empty
       versionsState.value = res.data?.data || {};
@@ -188,7 +188,7 @@ function fetchVersions() {
 
   loadingVersions.value = true;
   useNuxtApp()
-    .$axiosApi.get(`/databases/${database.value.key}/versions`)
+    .$api.get(`/databases/${database.value.key}/versions`)
     .then((res) => {
       versionEntries.value = Array.isArray(res.data.data) ? res.data.data : [];
       warnings.value = res.data.warnings;
@@ -216,7 +216,7 @@ async function installDB(version) {
     return;
   };
   progressing.value=true;
-  useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/install?version=${version}`)
+  useNuxtApp().$api.post(`/databases/${database.value.key}/install?version=${version}`)
     .then((res) => {
       loadOverview();
       fetchVersions();
@@ -234,7 +234,7 @@ async function installDB(version) {
         });
       }
     },(err)=>{
-      const errRes = useNuxtApp().$axiosApi.getError(err);
+      const errRes = useNuxtApp().$api.getError(err);
       executionResult.value = {
         success: false,
         message: errRes.message || `Failed To Install ${database.value.label} ${version}`,
@@ -255,7 +255,7 @@ async function installDB(version) {
 function activateDB() {
   progressing.value = true;
   if (!database.value) return;
-  useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/activate`).then((res) => {
+  useNuxtApp().$api.post(`/databases/${database.value.key}/activate`).then((res) => {
     const data = res.data || {};
     if (data.steps && data.steps.length > 0) {
       executionResult.value = {
@@ -270,7 +270,7 @@ function activateDB() {
       });
     }
   }, (err) => {
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed To Activate ${database.value.label}`,
@@ -294,7 +294,7 @@ function deactivateDB() {
   if (!database.value) return;
   progressing.value = true;
 
-  useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/deactivate`).then((res) => {
+  useNuxtApp().$api.post(`/databases/${database.value.key}/deactivate`).then((res) => {
     const data = res.data || {};
     if (data.steps && data.steps.length > 0) {
       executionResult.value = {
@@ -309,7 +309,7 @@ function deactivateDB() {
       });
     }
   }, (err) => {
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed To Deactivate ${database.value.label}`,
@@ -336,7 +336,7 @@ function uninstallDB() {
     return;
   }
   progressing.value = true;
-  useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/uninstall`).then((res) => {
+  useNuxtApp().$api.post(`/databases/${database.value.key}/uninstall`).then((res) => {
     const data = res.data || {};
     if (data.steps && data.steps.length > 0) {
       executionResult.value = {
@@ -351,7 +351,7 @@ function uninstallDB() {
       });
     }
   }, (err) => {
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed To Uninstall ${database.value.label}`,
@@ -378,7 +378,7 @@ function uninstallSystem() {
     || !confirm(`Are you sure you want to uninstall System Version? This will remove all data and configurations.`)
   ) return;
 
-  useNuxtApp().$axiosApi.post(`/databases/${database.value.key}/uninstallSystem`).then((res) => {
+  useNuxtApp().$api.post(`/databases/${database.value.key}/uninstallSystem`).then((res) => {
     const data = res.data || {};
     if (data.steps && data.steps.length > 0) {
       executionResult.value = {
@@ -393,7 +393,7 @@ function uninstallSystem() {
       });
     }
   }, (err) => {
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     executionResult.value = {
       success: false,
       message: errRes.message || `Failed To Uninstall ${hardCheckResults.value.db}`,
@@ -441,7 +441,7 @@ async function runHardCheck() {
   hardCheckLoading.value = true
   hardCheckResults.value = null
 
-  useNuxtApp().$axiosApi.get(`/databases/hardCheck?db=${database.value.key}`).then((res) => {
+  useNuxtApp().$api.get(`/databases/hardCheck?db=${database.value.key}`).then((res) => {
     hardCheckResults.value = res.data.data || {}
   }, (err) => {
     console.error('Hard check failed:', err)

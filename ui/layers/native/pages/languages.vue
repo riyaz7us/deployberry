@@ -136,7 +136,7 @@ onMounted(() => {
 function loadOverview() {
   loadingOverview.value = true;
   useNuxtApp()
-    .$axiosApi.get("/languages/")
+    .$api.get("/languages/")
     .then((res) => {
       // Ensure we have an object even if the response is empty
       versionsState.value = res.data?.data || {};
@@ -173,7 +173,7 @@ function fetchVersions() {
 
   loadingVersions.value = true;
   useNuxtApp()
-    .$axiosApi.get(`/languages/${language.value.key}/versions`)
+    .$api.get(`/languages/${language.value.key}/versions`)
     .then((res) => {
       versionEntries.value = Array.isArray(res.data.data) ? res.data.data : [];
       warnings.value = res.data.warnings;
@@ -195,7 +195,7 @@ async function installLanguage(version) {
   console.log("versionEntries", versionEntries.value);
   progressing.value = true;
   useNuxtApp()
-    .$axiosApi.post(`/languages/${language.value.key}/install?version=${version}`)
+    .$api.post(`/languages/${language.value.key}/install?version=${version}`)
     .then(
       (res) => {
         loadOverview();
@@ -215,7 +215,7 @@ async function installLanguage(version) {
         }
       },
       (err) => {
-        const errRes = useNuxtApp().$axiosApi.getError(err);
+        const errRes = useNuxtApp().$api.getError(err);
         executionResult.value = {
           success: false,
           message: errRes.message || `Failed To Install ${language.value.label} ${version}`,
@@ -238,7 +238,7 @@ function activateLanguage(v) {
   progressing.value = true;
   if (!language.value) return;
   useNuxtApp()
-    .$axiosApi.post(`/languages/${language.value.key}/activate`, { version: v })
+    .$api.post(`/languages/${language.value.key}/activate`, { version: v })
     .then(
       (res) => {
         const data = res.data || {};
@@ -256,7 +256,7 @@ function activateLanguage(v) {
         }
       },
       (err) => {
-        const errRes = useNuxtApp().$axiosApi.getError(err);
+        const errRes = useNuxtApp().$api.getError(err);
         executionResult.value = {
           success: false,
           message: errRes.message || `Failed To Activate ${language.value.label}`,
@@ -286,7 +286,7 @@ function uninstallLanguage(version) {
   }
   progressing.value = true;
   useNuxtApp()
-    .$axiosApi.post(`/languages/${language.value.key}/uninstall?version=${version}`)
+    .$api.post(`/languages/${language.value.key}/uninstall?version=${version}`)
     .then(
       (res) => {
         const data = res.data || {};
@@ -304,7 +304,7 @@ function uninstallLanguage(version) {
         }
       },
       (err) => {
-        const errRes = useNuxtApp().$axiosApi.getError(err);
+        const errRes = useNuxtApp().$api.getError(err);
         executionResult.value = {
           success: false,
           message: errRes.message || `Failed To Uninstall ${language.value.label}`,
@@ -331,7 +331,7 @@ function uninstallSystem() {
   if (!hardCheckResults.value || !language.value || !confirm(`Are you sure you want to uninstall System Version? This will remove all data and configurations.`)) return;
 
   useNuxtApp()
-    .$axiosApi.post(`/languages/${language.value.key}/uninstallSystem`)
+    .$api.post(`/languages/${language.value.key}/uninstallSystem`)
     .then(
       (res) => {
         const data = res.data || {};
@@ -349,7 +349,7 @@ function uninstallSystem() {
         }
       },
       (err) => {
-        const errRes = useNuxtApp().$axiosApi.getError(err);
+        const errRes = useNuxtApp().$api.getError(err);
         executionResult.value = {
           success: false,
           message: errRes.message || `Failed To Uninstall ${hardCheckResults.value.language}`,
@@ -379,7 +379,7 @@ async function runHardCheck() {
   hardCheckResults.value = null;
 
   useNuxtApp()
-    .$axiosApi.get(`/languages/hardCheck?language=${language.value.key}`)
+    .$api.get(`/languages/hardCheck?language=${language.value.key}`)
     .then(
       (res) => {
         hardCheckResults.value = res.data.data || {};
@@ -416,7 +416,7 @@ function deactivateLanguage() {
   progressing.value = true;
 
   useNuxtApp()
-    .$axiosApi.post(`/languages/${language.value.key}/deactivate`)
+    .$api.post(`/languages/${language.value.key}/deactivate`)
     .then(
       (res) => {
         snackbar.add({

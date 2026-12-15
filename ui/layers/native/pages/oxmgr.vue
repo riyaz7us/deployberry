@@ -303,7 +303,7 @@ onMounted(() => {
 async function checkOxmgrInstallation() {
   loadingInstallCheck.value = true;
   try {
-    const res = await useNuxtApp().$axiosApi.get('/oxmgr/installed');
+    const res = await useNuxtApp().$api.get('/oxmgr/installed');
     oxmgrInstalled.value = res.data.success;
     oxmgrVersion.value = res.data.version || '';
 
@@ -321,7 +321,7 @@ async function checkOxmgrInstallation() {
 async function installOxmgr() {
   installingOxmgr.value = true;
   try {
-    const res = await useNuxtApp().$axiosApi.post('/oxmgr/install');
+    const res = await useNuxtApp().$api.post('/oxmgr/install');
     if (res.data.success) {
       useToaster('Oxmgr installed successfully!', 'bg-success text-success-content');
       await checkOxmgrInstallation();
@@ -339,7 +339,7 @@ async function installOxmgr() {
 async function loadProcesses() {
   loading.value = true;
   try {
-    const res = await useNuxtApp().$axiosApi.get('/oxmgr/list');
+    const res = await useNuxtApp().$api.get('/oxmgr/list');
     processes.value = Array.isArray(res.data) ? res.data : [];
   } catch (err) {
     console.error('Error loading processes:', err);
@@ -351,7 +351,7 @@ async function loadProcesses() {
 }
 
 function errorText(err, fallback) {
-  const data = err.data; // $axiosApi wraps ofetch, which puts the response body here
+  const data = err.data; // $api wraps ofetch, which puts the response body here
   return data?.output || data?.error || fallback;
 }
 
@@ -378,7 +378,7 @@ async function refreshProcesses() {
 async function startAllProcesses() {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/start');
+    await useNuxtApp().$api.post('/oxmgr/start');
     useToaster('All processes started', 'bg-success text-success-content');
     await loadProcesses();
   } catch (err) {
@@ -391,7 +391,7 @@ async function startAllProcesses() {
 async function stopAllProcesses() {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/stop');
+    await useNuxtApp().$api.post('/oxmgr/stop');
     useToaster('All processes stopped', 'bg-warning text-warning-content');
     await loadProcesses();
   } catch (err) {
@@ -404,7 +404,7 @@ async function stopAllProcesses() {
 async function restartAllProcesses() {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/restart');
+    await useNuxtApp().$api.post('/oxmgr/restart');
     useToaster('All processes restarted', 'bg-info text-info-content');
     await loadProcesses();
   } catch (err) {
@@ -417,7 +417,7 @@ async function restartAllProcesses() {
 async function startProcess(proc) {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/process/start', { name: proc.name });
+    await useNuxtApp().$api.post('/oxmgr/process/start', { name: proc.name });
     useToaster(`Process ${proc.name} started`, 'bg-success text-success-content');
     await loadProcesses();
   } catch (err) {
@@ -430,7 +430,7 @@ async function startProcess(proc) {
 async function stopProcess(proc) {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/process/stop', { name: proc.name });
+    await useNuxtApp().$api.post('/oxmgr/process/stop', { name: proc.name });
     useToaster(`Process ${proc.name} stopped`, 'bg-warning text-warning-content');
     await loadProcesses();
   } catch (err) {
@@ -443,7 +443,7 @@ async function stopProcess(proc) {
 async function restartProcess(proc) {
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/process/restart', { name: proc.name });
+    await useNuxtApp().$api.post('/oxmgr/process/restart', { name: proc.name });
     useToaster(`Process ${proc.name} restarted`, 'bg-info text-info-content');
     await loadProcesses();
   } catch (err) {
@@ -459,7 +459,7 @@ async function deleteProcess(proc) {
   }
   loading.value = true;
   try {
-    await useNuxtApp().$axiosApi.post('/oxmgr/process/delete', { name: proc.name });
+    await useNuxtApp().$api.post('/oxmgr/process/delete', { name: proc.name });
     useToaster(`Process ${proc.name} deleted`, 'bg-neutral text-neutral-content');
     await loadProcesses();
   } catch (err) {
@@ -477,7 +477,7 @@ async function createProcess() {
       script: newProcess.value.script,
       args: newProcessArgs.value ? newProcessArgs.value.split(' ').filter(a => a.trim()) : []
     };
-    await useNuxtApp().$axiosApi.post('/oxmgr/process/create', config);
+    await useNuxtApp().$api.post('/oxmgr/process/create', config);
     useToaster(`Process ${newProcess.value.name} created`, 'bg-success text-success-content');
 
     newProcess.value = { name: '', script: '', args: [] };
@@ -501,7 +501,7 @@ async function viewLogs(proc) {
 async function fetchLogs(name) {
   loadingLogs.value = true;
   try {
-    const res = await useNuxtApp().$axiosApi.get(`/oxmgr/logs/${encodeURIComponent(name)}`);
+    const res = await useNuxtApp().$api.get(`/oxmgr/logs/${encodeURIComponent(name)}`);
     logContent.value = res.data.output || '';
   } catch (err) {
     logContent.value = 'Failed to load logs for this process.';
