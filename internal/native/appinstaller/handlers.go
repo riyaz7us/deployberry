@@ -788,7 +788,7 @@ func DeleteNativeAppInternal(app *repository.Application, keepData bool) (string
 	}
 	if shouldRemoveWebserver && app.Domain != "" {
 		log.Printf("[delete] Removing webserver config for domain %s...", app.Domain)
-		webservers.DeleteWebConfigInternal(app.Domain)
+		webservers.DeleteWebConfig(app.Domain)
 		shell.ExecuteCommand("systemctl reload nginx || true")
 		shell.ExecuteCommand("systemctl reload caddy || true")
 	}

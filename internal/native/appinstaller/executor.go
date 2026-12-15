@@ -459,7 +459,7 @@ func ExecuteDeleteWebProxy(m *manifest.Manifest, domainStr string, vars map[stri
 		return "", fmt.Errorf("delete_webproxy: %w", err)
 	}
 
-	webservers.DeleteWebConfigInternal(domain)
+	webservers.DeleteWebConfig(domain)
 	return fmt.Sprintf("Removed web proxy configuration for %s", domain), nil
 }
 
