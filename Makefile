@@ -15,7 +15,7 @@ ui:
 backend:
 	$(GO_BUILD) -o bin/deployberry-linux-amd64 ./cmd/deployberry
 
-# The API for orchestrators: container apps only, no UI
+# The API for orchestrators: the same API as the panel, no UI
 agent:
 	$(GO_BUILD) -o bin/deployberry-agent-linux-amd64 ./cmd/deployberry-agent
 

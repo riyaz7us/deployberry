@@ -1,5 +1,5 @@
-// Package core holds the panel's own features: file manager, firewall, Caddy and server stats.
-// The orchestrator agent does not include them.
+// Package core holds the server features besides apps: file manager, firewall, Caddy and server
+// stats. The panel and the orchestrator agent both serve them.
 package core
 
 import (

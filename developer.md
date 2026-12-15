@@ -10,20 +10,20 @@ The repository is one Go module, `github.com/riyaz7us/deployberry`:
 
 ```
 cmd/
-  deployberry/          the full panel: container apps, panel features, web UI
-  deployberry-agent/    the API for orchestrators: container apps only
+  deployberry/          the full panel: container apps, server features, web UI
+  deployberry-agent/    the API for orchestrators: the same API, without the web UI
 internal/
   server/               startup, HTTP engine, login and the authenticated /api group
   cli/                  CLI commands (install, register, register-agent, ...)
   containerapps/        Docker Compose apps: registry, install, lifecycle, /applications API
   containerapps/backups/  backup and restore of these apps
-  core/                 panel-only features: file manager, firewall, Caddy (proxy), server stats
+  core/                 server features: file manager, firewall, Caddy (proxy), server stats
   shared/               config, panel database, shell, files, firewall, Caddy install and sites,
                         Docker Engine API client, live data, restic
 ui/                     Nuxt app; ui.go embeds and serves its generated dist/
 ```
 
-Dependencies point one way: `cmd` → `server`, `core`, `containerapps` → `shared`. `shared` has no HTTP handlers, and `containerapps` does not depend on `core`, so the agent builds without the panel. `internal/layering_test.go` fails when an import breaks these rules. Each `main.go` lists exactly what its binary serves; there are no build tags.
+Dependencies point one way: `cmd` → `server`, `core`, `containerapps` → `shared`. `shared` has no HTTP handlers, and `containerapps` does not depend on `core`, so apps work without the server features. `internal/layering_test.go` fails when an import breaks these rules. Each `main.go` lists exactly what its binary serves; there are no build tags.
 
 ---
 
@@ -39,7 +39,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -build
 ```
 
 ### 2. Build the Orchestrator Agent
-Container apps only, without the file manager, firewall, Caddy pages or web UI:
+The same API as the full panel, including the file manager, firewall and Caddy, without the web UI:
 ```bash
 make agent
 
@@ -52,7 +52,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -build
 make test
 ```
 
-The agent has no UI, but its API needs a login like the full panel: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
+The agent has no UI, but its API needs a login like the full panel, and a login has access to the whole API: create a user with `deployberry register`, get a token from `POST /api/login` and send it as `Authorization: Bearer <token>`. `deployberry register-agent` issues a token for an orchestrator.
 
 ### 4. Running in Development
 Development needs Linux or WSL with Go, `make`, `sudo`, `curl` and `git`, and Docker with the Compose plugin to run apps. Prepare the machine once:
