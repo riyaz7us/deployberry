@@ -30,7 +30,7 @@ To install DeployBerry on your Linux server, run the quick install script as roo
 curl -fsSL https://raw.githubusercontent.com/riyaz7us/deployberry/master/install.sh | sudo bash
 ```
 
-> **Note for Container Orchestrators:** You can append `--install-caddy` to automatically install the Caddy webserver proxy natively during setup: `... | sudo bash -s -- --install-caddy`
+> **Note for Container Orchestrators:** You can append `--install-caddy` to automatically install the Caddy webserver proxy (as a Docker container) during setup: `... | sudo bash -s -- --install-caddy`
 
 This script will automatically:
 1. Set up the panel directories and isolated environment.

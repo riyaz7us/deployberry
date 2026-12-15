@@ -48,6 +48,7 @@ type ContainerApp struct {
 	ApplicationID uint        `gorm:"uniqueIndex;not null" json:"application_id"`
 	Application   Application `gorm:"foreignKey:ApplicationID;constraint:OnDelete:CASCADE" json:"application"`
 	ComposeFile   string      `json:"compose_file"`   // Substituted docker-compose.yml written to disk
+	Template      string      `json:"-"`              // The app template (YAML) of the install or last update, unsubstituted; empty for older apps
 	HostPort      int         `json:"host_port"`      // Allocated port on host
 	ContainerName string      `json:"container_name"` // Main service name/container slug
 	ProjectName   string      `json:"project_name"`   // Compose project; empty means compose derives it from the folder

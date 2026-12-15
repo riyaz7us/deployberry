@@ -15,6 +15,10 @@ import (
 
 func InstallCaddy(c *gin.Context) {
 	steps, err := webservers.InstallCaddy()
+	if webservers.IsPortsTaken(err) {
+		errs.Respond(c, http.StatusConflict, err, gin.H{"steps": steps})
+		return
+	}
 	if err != nil {
 		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 		return
@@ -25,6 +29,10 @@ func InstallCaddy(c *gin.Context) {
 func CaddyAction(action string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		steps, err := webservers.CaddyAction(action)
+		if webservers.IsPortsTaken(err) {
+			errs.Respond(c, http.StatusConflict, err, gin.H{"steps": steps})
+			return
+		}
 		if err != nil {
 			errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 			return
@@ -37,13 +45,18 @@ func CaddyAction(action string) gin.HandlerFunc {
 // so that the UI also shows a stopped or missing Caddy.
 func CaddyStatus(c *gin.Context) {
 	s := webservers.GetCaddyStatus()
-	c.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"success":   true,
 		"installed": s.Installed,
 		"active":    s.Active,
 		"version":   s.Version,
+		"mode":      s.Mode,
 		"output":    s.Output,
-	})
+	}
+	if s.Error != "" {
+		response["error"] = s.Error
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func listSites(c *gin.Context) {

@@ -25,8 +25,9 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 
 	var m *manifest.Manifest
 	if app.Provider == "custom" {
-		m = &manifest.Manifest{
-			ComposeTemplate: containerApp.ComposeFile,
+		// Custom apps installed before templates were stored have only the substituted compose file
+		if m = storedTemplate(containerApp); m == nil {
+			m = &manifest.Manifest{ComposeTemplate: containerApp.ComposeFile}
 		}
 	} else {
 		m, err = FetchManifest(app.Provider)
@@ -133,8 +134,9 @@ func updateContainerApp(app *repository.Application) ([]StepResult, error) {
 	}
 	containerApp.SettingsSaved = true
 
-	// Persist a resolved snapshot of the compose template for reference
+	// Persist a resolved snapshot of the compose template for reference, and the template itself
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)
+	containerApp.Template = templateYAML(m)
 	if err := db.Save(containerApp).Error; err != nil {
 		return nil, errs.Wrap(err, "Failed to save the updated compose file")
 	}

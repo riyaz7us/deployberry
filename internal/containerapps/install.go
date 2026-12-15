@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/docker"
 	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
@@ -182,7 +183,7 @@ func installHandler(c *gin.Context) {
 		return
 	}
 
-	req.Domain = strings.TrimSpace(req.Domain)
+	req.Domain = strings.ToLower(strings.TrimSpace(req.Domain))
 	if req.Domain != "" && !domainRegex.MatchString(req.Domain) {
 		errs.Fail(c, http.StatusBadRequest, "Invalid domain name format")
 		return
@@ -204,8 +205,18 @@ func installHandler(c *gin.Context) {
 		return
 	}
 
+	appPath := filepath.Join(req.Path, req.AppName)
+	if req.Domain != "" {
+		appPath = filepath.Join(req.Path, req.Domain)
+	}
+	release, ok := reserveInstall(c, appPath, req.Domain)
+	if !ok {
+		return
+	}
+	defer release()
+
 	// 1. Verify Docker runtime
-	if err := InstallDocker(); err != nil {
+	if err := docker.Install(); err != nil {
 		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Docker setup failed: %w", err))
 		return
 	}
@@ -234,13 +245,6 @@ func installHandler(c *gin.Context) {
 	inspection := InspectCompose(m.ComposeTemplate)
 
 	// 4. Prepare App Directory
-	var appPath string
-	if req.Domain != "" {
-		appPath = filepath.Join(req.Path, req.Domain)
-	} else {
-		appPath = filepath.Join(req.Path, req.AppName)
-	}
-
 	if err := os.MkdirAll(appPath, 0755); err != nil {
 		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to create app directory"))
 		return
@@ -294,6 +298,7 @@ func installHandler(c *gin.Context) {
 		GitRepo:       strings.TrimSpace(req.GitRepo),
 		GitBranch:     strings.TrimSpace(req.GitBranch),
 		SettingsSaved: true,
+		Template:      templateYAML(m),
 	}
 	vars := composeVars(app, containerApp, userVars)
 	containerApp.ComposeFile = shell.SubstituteVars(m.ComposeTemplate, vars)

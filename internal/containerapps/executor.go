@@ -19,7 +19,7 @@ import (
 )
 
 // composeStartupDelay gives freshly started containers time to initialize internal services
-const composeStartupDelay = 5 * time.Second
+var composeStartupDelay = 5 * time.Second
 
 // StepResult tracks the output and status of each executed command
 type StepResult struct {
@@ -62,8 +62,8 @@ func GetFreePort() (int, error) {
 	return 0, fmt.Errorf("no free ports available in range 9000-10000")
 }
 
-func writeEnvFile(appPath string, vars map[string]string) error {
-	envPath := filepath.Join(appPath, ".env")
+// envFileContent returns the .env file of vars, as writeEnvFile writes it.
+func envFileContent(vars map[string]string) string {
 	keys := make([]string, 0, len(vars))
 	for k := range vars {
 		keys = append(keys, k)
@@ -78,7 +78,12 @@ func writeEnvFile(appPath string, vars map[string]string) error {
 		}
 		b.WriteString(fmt.Sprintf("%s=%s\n", k, v))
 	}
-	if err := os.WriteFile(envPath, []byte(b.String()), 0600); err != nil {
+	return b.String()
+}
+
+func writeEnvFile(appPath string, vars map[string]string) error {
+	envPath := filepath.Join(appPath, ".env")
+	if err := os.WriteFile(envPath, []byte(envFileContent(vars)), 0600); err != nil {
 		return errs.Wrap(err, "Failed to write the .env file")
 	}
 	// WriteFile keeps the mode of an existing file, such as an .env from a Git repository
@@ -101,9 +106,11 @@ func SanitizeComposeContent(content string) string {
 	return strings.Join(cleanLines, "\n")
 }
 
-// writeComposeStack substitutes variables and writes docker-compose.yml and .env
+// writeComposeStack substitutes variables and writes docker-compose.yml and .env. The app's port
+// listens on 127.0.0.1 only when it has a domain (see bindPorts).
 func writeComposeStack(appPath string, composeContent string, vars map[string]string) error {
 	composeContent = SanitizeComposeContent(shell.SubstituteVars(composeContent, vars))
+	composeContent = bindPorts(composeContent, vars["HOST_PORT"], vars["DOMAIN"] != "")
 	composePath := filepath.Join(appPath, "docker-compose.yml")
 	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
 		return errs.Wrap(err, "Failed to write docker-compose.yml")
@@ -112,10 +119,12 @@ func writeComposeStack(appPath string, composeContent string, vars map[string]st
 	return writeEnvFile(appPath, vars)
 }
 
-// runCompose runs a compose action on the app's stack. Its error is the command's stderr.
-func runCompose(appPath string, action string) error {
+// runCompose runs a compose action on the app's stack and returns its output. Its error is the
+// command's stderr. Tests replace it.
+var runCompose = func(appPath string, action string) (string, error) {
 	cmd := fmt.Sprintf("cd %s && %s %s", shell.EscapeShellArg(appPath), GetComposeCmd(), action)
-	return shell.ExecuteCommand(cmd).Error
+	res := shell.ExecuteCommand(cmd)
+	return res.Output, res.Error
 }
 
 // ExecuteInContainer executes a command inside the primary container of the compose stack
@@ -201,7 +210,7 @@ func pullSource(appPath, branch string) error {
 
 // executeSteps runs a series of step definitions on the host or inside a container service
 func executeSteps(steps []manifest.Step, vars map[string]string, appPath string, defaultService string, phaseName string) ([]StepResult, error) {
-	var results []StepResult
+	results := []StepResult{}
 	for i, step := range steps {
 		stepRunSubbed := shell.SubstituteVars(step.Run, vars)
 		var output string
@@ -269,7 +278,7 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 		// a database stops working when its files change owner.
 		setAppOwnership(appPath)
 	}
-	if err := runCompose(appPath, action); err != nil {
+	if _, err := runCompose(appPath, action); err != nil {
 		return nil, fmt.Errorf("Failed to start the containers: %w", err)
 	}
 

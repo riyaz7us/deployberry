@@ -27,6 +27,8 @@ func RegisterRoutes(r *gin.RouterGroup) {
 		apps.GET("/:id/status", getApplicationStatus)
 		apps.GET("/:id/config", getApplicationConfig)
 		apps.PUT("/:id/config", updateApplication)
+		apps.PATCH("/:id/config", patchApplicationConfig)
+		apps.PUT("/:id/domain", changeDomain)
 
 		apps.POST("/:id/start", executeApplicationCommand("start"))
 		apps.POST("/:id/stop", executeApplicationCommand("stop"))

@@ -156,6 +156,13 @@ The build's version and the API features it supports, so that an orchestrator us
 | Feature | Meaning |
 |---|---|
 | `install-returns-app` | `POST /api/containerapps/registry/:slug/install` answers with the `app` it created |
+| `logs-stream` | `GET /api/applications/:id/logs/stream`, and `?service=` on the logs |
+| `caddy-docker` | Caddy runs in Docker; `GET /api/caddy/status` has `mode` and `error` |
+| `bind-local` | Apps with a domain publish their port on 127.0.0.1 only; apps have `public_port` |
+| `install-conflicts` | The install answers `409` for a domain or folder that another app uses |
+| `update-steps-on-failure` | A failed `POST /api/applications/:id/update` answers with its `steps` |
+| `config-patch` | `GET /api/applications/:id/config` has `fields` and `applied`; `PATCH` changes and applies variables |
+| `domain-change` | `PUT /api/applications/:id/domain` |
 
 ---
 
@@ -177,13 +184,23 @@ A topic is collected once for all viewers, and only while someone watches it. To
 
 ### 🌐 Caddy and Site Configurations
 
-Caddy is the only web server. It is installed from its official package repository by Go code in `internal/shared/webservers/install.go`; there are no YAML system manifests.
+Caddy is the only web server. It runs as the Docker container `deployberry-caddy` (image `caddy:2.10`, `restart: unless-stopped`) on the host's network, so it binds 80 and 443 itself and reaches apps on `127.0.0.1:<host port>`. Its configuration stays on the host: `/etc/caddy/Caddyfile` imports `/etc/caddy/sites/*`, and both are mounted read-only. Certificates and Caddy's state are in `/var/lib/deployberry/caddy` (`data`, `config`), so they survive a new container. Sites are loaded with `docker exec deployberry-caddy caddy reload`. The code is in `internal/shared/webservers/container.go`.
+
+- `deployberry install-caddy` (and `install.sh --install-caddy`) installs Docker if needed and starts the container.
+- When the panel starts on a server that still uses the Caddy system package, it moves to the container: it stops and disables `caddy.service`, copies the package's certificates from `/var/lib/caddy/.local/share/caddy`, starts the container and publishes the saved sites. The package stays installed but disabled.
+- Caddy is never started while another program listens on 80 or 443, and nothing is stopped for it.
+- Servers without Docker keep using the system package (`mode: "system"`).
 
 #### `POST /api/caddy/install`, `/start`, `/stop`, `/restart`, `/reload`, `/uninstall`
-Installs or controls Caddy. The response lists each step with its output (`steps`).
+Installs or controls Caddy. The response lists each step with its output (`steps`). `install` and `start` publish every saved site. `install`, `start` and `restart` answer `409` when another program holds port 80 or 443, with the reason in `error` (`"Port 80 is used by nginx (pid 812). Stop it to let Caddy start."`). `uninstall` removes the container and keeps the certificates.
 
 #### `GET /api/caddy/status`
-Reports whether Caddy is installed and running, and its version.
+```json
+{ "success": true, "installed": true, "active": false, "version": "2.10.2", "mode": "docker",
+  "error": "Port 80 is used by nginx (pid 812). Stop it to let Caddy start.", "output": "..." }
+```
+- `installed`: the container exists; `active`: it runs. `version` is known while it runs.
+- `error` says why Caddy does not run, and is left out while it does. `output` holds the container's latest log lines.
 
 #### `GET /api/webconfigs`
 Lists all site configs stored in the database.
@@ -256,7 +273,40 @@ Queries all installed applications.
   ```
 
 #### `GET /api/applications/:id`
-Retrieves application details, configuration properties, and its manifest-defined commands.
+Retrieves application details, configuration properties, and its manifest-defined commands (top-level `commands`, left out when there are none).
+- `public_port` is true when the app's port is published on every interface (see "Ports of apps with a domain").
+
+#### Ports of apps with a domain
+Ports that Docker publishes bypass the server's firewall. An app with a domain is reached through Caddy, so its `HOST_PORT` listens on `127.0.0.1` only; an app without a domain publishes it on every interface. Templates keep publishing `"{HOST_PORT}:<port>"`: the panel adds or removes the address whenever it writes the compose file (install, update, applied settings, domain change). Addresses that a template sets itself stay, except `0.0.0.0`. Apps installed earlier switch at their next update.
+
+#### `GET /api/applications/:id/config`
+The variables of a container app.
+```json
+{ "success": true, "data": {
+  "variables": { "WORDPRESS_DB_PASSWORD": "k3j...", "WP_DEBUG": "false" },
+  "fields": [ { "key": "WORDPRESS_DB_PASSWORD", "prompt": "Database password", "default": "", "required": true,
+                "secret": true, "generate": true, "type": "text", "options": [], "helper": "" } ],
+  "applied": true } }
+```
+- `variables` are what the next update or apply writes to `.env`, without the panel's own keys. Values are plaintext.
+- `fields` are the variables of the app's template, with every key present; none for custom apps.
+- `applied` is false when the running `.env` differs from `variables`, for example after a change that was stored only.
+
+#### `PATCH /api/applications/:id/config`
+Changes some variables of a container app and, with `apply`, applies them.
+```json
+{ "set": { "WP_DEBUG": "true" }, "unset": ["OLD_KEY"], "apply": true, "force": false }
+```
+- Keys in `set` are added or replaced, keys in `unset` removed, the others kept. The answer has the new `data` as in `GET`.
+- `400` for the panel's own keys (`APP_PATH, APP_NAME, DOMAIN, HOST_PORT, APP_PORT, DEPLOYMENT_METHOD, GIT_REPO, GIT_BRANCH, COMPOSE_PROJECT_NAME`), invalid names, values with a line break, and for removing or emptying a generated variable. Changing a generated variable needs `"force": true`: a database keeps the password it was created with.
+- `409` while the app is being installed, or while another operation runs on it.
+- Applying rewrites `.env` and `docker-compose.yml` from the template stored with the app at its install or last update, and runs `docker compose up -d`, which recreates only what changed. It fetches no template or image and runs no update steps. The answer adds `steps` and `status`. Apps installed before templates were stored answer `409` (`"Redeploy this app once before applying settings"`) until their next update. When applying fails, the variables stay stored and the answer is `500` with `"Saved, but applying failed: ..."` and `steps`.
+
+#### `PUT /api/applications/:id/domain`
+Gives a container app another domain, or none with `""`: `{ "domain": "shop.example.com" }`.
+- The new site is published first, then the settings are applied (as above) with the new `DOMAIN`, and the old site is removed last. When something fails, the app keeps its old domain and site, and the answer is `500` with `steps`.
+- **Response**: `{ "success": true, "domain": "shop.example.com", "steps": [...], "status": "running" }`, with a `warning` when Caddy is not running: the site is then published when it starts.
+- `400` for an invalid domain, `409` when another app or site uses it, or for apps without a stored template. An unchanged domain answers `200` without doing anything. The app's folder keeps its name.
 
 #### `GET /api/applications/:id/status`
 Returns the application's status. For container apps it is read from Docker, with the state, health, exit code and restarts of each container in `containers`, and `started_at` of the main one.
@@ -284,7 +334,7 @@ Stops the application.
 Restarts the application.
 
 #### `POST /api/applications/:id/update`
-Pulls the Git repository (with the `git` deployment method), fetches the latest template, rewrites the compose stack and runs the template's update steps. Volumes and the app's settings are kept.
+Pulls the Git repository (with the `git` deployment method), fetches the latest template, rewrites the compose stack and runs the template's update steps. Volumes and the app's settings are kept, and the template is stored with the app. A failed update answers with the `steps` that ran.
 
 #### `POST /api/applications/:id/republish-webconfig`
 Publishes the app's domain through Caddy again. Returns `409 Conflict` when Caddy is not installed or not running.
@@ -453,6 +503,7 @@ Deploys compose template or docker image, binds host ports, and deploys reverse 
              "host_port": 9001, "project_name": "my-nginx-a1b2c3", "status": "running" }
   }
   ```
+- `409` when another app uses the domain (`"blog.example.com is already used by the app blog"`, or `"... by a web site"`) or the folder (`"Another app already uses /var/www/blog"`). This is checked before anything is created. Domains are stored in lower case.
 - `app` is the app that was created, so that an orchestrator can use its `id` without searching. An installation that fails after the app's record was created sends `app` in the error body too, with `status` `failed`, so the app can be deleted or installed again.
 - The response has a `warning` when the app runs but its domain could not be published, for example because Caddy is not installed. App updates report this the same way.
 

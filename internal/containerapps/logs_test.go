@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
 	"github.com/gin-gonic/gin"
@@ -33,16 +32,7 @@ type fakeLogProcess struct {
 // log process is sent on the returned channel.
 func logsServer(t *testing.T) (*httptest.Server, uint, <-chan *fakeLogProcess) {
 	t.Helper()
-	dataDir, dbPath := globals.DATA_DIR, globals.DB_PATH
-	globals.DATA_DIR = t.TempDir()
-	globals.DB_PATH = filepath.Join(globals.DATA_DIR, "panel.db")
-	t.Cleanup(func() {
-		_ = repository.Close()
-		globals.DATA_DIR, globals.DB_PATH = dataDir, dbPath
-	})
-	if err := repository.InitDatabase(); err != nil {
-		t.Fatal(err)
-	}
+	openTestDB(t)
 	appPath := t.TempDir()
 	compose := "services:\n  web:\n    image: nginx\n  db:\n    image: postgres\n"
 	if err := os.WriteFile(filepath.Join(appPath, "docker-compose.yml"), []byte(compose), 0644); err != nil {

@@ -28,11 +28,6 @@ type ApplicationStatus struct {
 	Containers []ContainerStatus `json:"containers,omitempty"`
 }
 
-// ApplicationConfig represents configuration for an application
-type ApplicationConfig struct {
-	Variables map[string]string `json:"variables"`
-}
-
 const nativeAppError = "This is a native application. Native apps are managed by the legacy/native release of DeployBerry."
 
 // LoadApp finds the application named by the request's :id parameter, or answers with an error.
@@ -183,6 +178,7 @@ func getApplication(c *gin.Context) {
 			"process_manager": processManager,
 			"deploy_method":   app.DeployMethod,
 			"variables":       app.Variables,
+			"public_port":     app.InDocker() && publicPort(app.Path, containerAppOf(app).HostPort),
 			"created_at":      app.CreatedAt,
 			"updated_at":      app.UpdatedAt,
 		},
@@ -227,22 +223,6 @@ func getApplicationStatus(c *gin.Context) {
 	}
 	result.IsHealthy = result.Status == StatusRunning
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
-}
-
-// getApplicationConfig returns the stored variables of an application
-func getApplicationConfig(c *gin.Context) {
-	app, ok := loadApp(c, false)
-	if !ok {
-		return
-	}
-	variables := make(map[string]string)
-	if app.Variables != "" {
-		_ = json.Unmarshal([]byte(app.Variables), &variables)
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    ApplicationConfig{Variables: variables},
-	})
 }
 
 // updateApplication updates an application's stored variables
@@ -400,7 +380,10 @@ func updateApplicationManifest(c *gin.Context) {
 		steps, err := updateContainerApp(app)
 		refreshAfterAction(app)
 		if err != nil {
-			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to update container app: %w", err))
+			if steps == nil {
+				steps = []StepResult{}
+			}
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to update container app: %w", err), gin.H{"steps": steps})
 			return
 		}
 		response["steps"] = steps

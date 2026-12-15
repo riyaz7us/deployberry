@@ -85,4 +85,3 @@ func TestOwnsContainer(t *testing.T) {
 		t.Error("a container from another folder is taken for the app's")
 	}
 }
-

@@ -10,7 +10,6 @@ import (
 	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
-	"github.com/riyaz7us/deployberry/internal/shared/shell"
 )
 
 // WebConfig holds the parameters for a domain's Caddy site.
@@ -45,7 +44,7 @@ func (cfg WebConfig) Validate() error {
 // The site is saved, but its domain does not work yet. Installing or starting Caddy publishes it.
 var (
 	ErrCaddyNotInstalled = errors.New("Caddy is not installed, so the domain does not work yet. Install Caddy from the Caddy Manager page or with `deployberry install-caddy`; saved domains are then published automatically")
-	ErrCaddyNotRunning   = errors.New("Caddy is not running, so the domain does not work yet. Start Caddy from the Caddy Manager page or with `systemctl start caddy`")
+	ErrCaddyNotRunning   = errors.New("Caddy is not running, so the domain does not work yet. Start Caddy from the Caddy Manager page; saved domains are then published automatically")
 )
 
 // IsCaddyUnavailable reports whether a site was saved but could not be published for lack of a running Caddy.
@@ -97,7 +96,7 @@ func DeleteWebConfig(domain string) {
 	repository.GetDB().Where("domain = ?", domain).Delete(&repository.WebConfig{})
 	os.Remove(fmt.Sprintf("%s/caddy_%s", globals.WEBCONFIGS_DIR, domain))
 	os.Remove(fmt.Sprintf("%s/%s", CADDY_CONF_DIR, domain))
-	if shell.IsServiceActive("caddy") {
+	if caddyRunning() {
 		_ = reloadCaddy()
 	}
 }
@@ -129,8 +128,16 @@ func SaveWebConfig(cfg WebConfig) error {
 	return errs.Wrapf(os.WriteFile(path, []byte(caddyConfig), 0644), "Failed to write %s", path)
 }
 
+// reloadStep makes Caddy load its configuration again.
+func reloadStep() StepResult {
+	if dockerMode() {
+		return runStep("Reload Caddy", "docker", "exec", caddyContainer, "caddy", "reload", "--config", caddyfilePath)
+	}
+	return runStep("Reload Caddy", "caddy", "reload", "--config", caddyfilePath)
+}
+
 func reloadCaddy() error {
-	res := runStep("Reload Caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
+	res := reloadStep()
 	if res.Error != "" {
 		// Caddy's output says what is wrong with the configuration
 		return errs.Newf("Caddy rejected the configuration: %s\n%s", res.Error, res.Output)

@@ -54,15 +54,8 @@ func DeployCaddyConfig(cfg WebConfig) error {
 		return err
 	}
 
-	// Create the sites directory if it doesn't exist
-	if err := os.MkdirAll(CADDY_CONF_DIR, 0755); err != nil {
-		return errs.Wrapf(err, "Failed to create the Caddy configuration directory %s", CADDY_CONF_DIR)
-	}
-
-	// Ensure placeholder file exists to prevent empty glob reload failures in Caddy 2
-	placeholderPath := fmt.Sprintf("%s/placeholder.conf", CADDY_CONF_DIR)
-	if _, err := os.Stat(placeholderPath); os.IsNotExist(err) {
-		_ = os.WriteFile(placeholderPath, []byte("# Placeholder config to prevent Caddy glob errors\n"), 0644)
+	if err := prepareCaddyConfig(); err != nil {
+		return err
 	}
 
 	configPath := fmt.Sprintf("%s/%s", CADDY_CONF_DIR, cfg.Domain)
@@ -71,12 +64,7 @@ func DeployCaddyConfig(cfg WebConfig) error {
 		return errs.Wrapf(err, "Failed to write the Caddy configuration file %s", configPath)
 	}
 
-	// Ensure the main Caddyfile includes the sites directory
-	if err := ensureCaddyfileImports(); err != nil {
-		return err
-	}
-
-	if !shell.IsServiceActive("caddy") {
+	if !caddyRunning() {
 		return ErrCaddyNotRunning // it loads the site when it starts
 	}
 	if err := reloadCaddy(); err != nil {
@@ -92,8 +80,6 @@ func DeployCaddyConfig(cfg WebConfig) error {
 
 // ensureCaddyfileImports ensures the main Caddyfile includes imports from sites directory
 func ensureCaddyfileImports() error {
-	caddyfilePath := "/etc/caddy/Caddyfile"
-
 	// Read the current Caddyfile
 	content, err := os.ReadFile(caddyfilePath)
 	if err != nil && !os.IsNotExist(err) {
@@ -129,28 +115,39 @@ func ensureCaddyfileImports() error {
 	return nil
 }
 
+// IsCaddyAvailable reports whether Caddy is installed: its container exists, or without Docker, the
+// system package.
 func IsCaddyAvailable() bool {
+	if dockerMode() {
+		exists, _ := containerState()
+		return exists
+	}
 	_, err := exec.LookPath("caddy")
 	return err == nil
 }
 
-// CaddyStatus describes the installed Caddy service.
+// CaddyStatus describes the installed Caddy.
 type CaddyStatus struct {
 	Installed bool   `json:"installed"`
 	Active    bool   `json:"active"`
 	Version   string `json:"version,omitempty"`
-	Output    string `json:"output,omitempty"` // systemctl status output
+	Mode      string `json:"mode"`             // docker, or system for servers without Docker
+	Error     string `json:"error,omitempty"`  // why Caddy does not run
+	Output    string `json:"output,omitempty"` // the container's latest log lines, or systemctl status
 }
 
 var versionRegex = regexp.MustCompile(`v?([0-9]+\.[0-9]+\.[0-9]+)`)
 
 // GetCaddyStatus reports whether Caddy is installed and running, and its version.
 func GetCaddyStatus() CaddyStatus {
+	if dockerMode() {
+		return containerStatus()
+	}
 	if !IsCaddyAvailable() {
-		return CaddyStatus{}
+		return CaddyStatus{Mode: "system", Error: "Caddy is not installed"}
 	}
 
-	status := CaddyStatus{Installed: true, Active: shell.IsServiceActive("caddy")}
+	status := CaddyStatus{Installed: true, Active: shell.IsServiceActive("caddy"), Mode: "system"}
 	if out, err := exec.Command("caddy", "version").Output(); err == nil {
 		version := strings.TrimSpace(string(out))
 		if m := versionRegex.FindStringSubmatch(version); len(m) >= 2 {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/docker"
 	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
@@ -56,7 +57,7 @@ func getRequirementsHandler(c *gin.Context) {
 		"icon":             m.Icon,
 		"variables":        m.Variables,
 		"webserver":        m.Webserver,
-		"docker_installed": IsDockerInstalled(),
+		"docker_installed": docker.Installed(),
 	})
 }
 
