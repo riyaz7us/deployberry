@@ -1,5 +1,5 @@
-// Command deployberry-agent is the API for orchestrators: container apps only, without the
-// panel features or the web UI. It needs a login like the panel (see deployberry register-agent).
+// Command deployberry-agent is the API for orchestrators: the same API as the panel, without the
+// web UI. It needs a login like the panel (see deployberry register-agent).
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"github.com/riyaz7us/deployberry/internal/cli"
 	"github.com/riyaz7us/deployberry/internal/containerapps"
 	"github.com/riyaz7us/deployberry/internal/containerapps/backups"
+	"github.com/riyaz7us/deployberry/internal/core"
 	"github.com/riyaz7us/deployberry/internal/server"
 )
 
@@ -23,5 +24,6 @@ func main() {
 	backups.RegisterRoutes(r, api)
 	backups.Start()
 	go containerapps.WatchStatus(context.Background())
+	core.RegisterRoutes(api)
 	server.Run(r)
 }

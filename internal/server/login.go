@@ -20,7 +20,7 @@ type LoginData struct {
 	Password string `json:"password" binding:"required"`
 }
 
-func Login(c *gin.Context) {
+func loginHandler(c *gin.Context) {
 	var login LoginData
 	if err := c.ShouldBindJSON(&login); err != nil {
 		errs.Fail(c, http.StatusBadRequest, "Invalid input")
@@ -93,12 +93,12 @@ func Login(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Login successful",
+		"message": "loginHandler successful",
 		"token":   tokenString,
 	})
 }
 
-func LoggedIn(c *gin.Context) {
+func loggedIn(c *gin.Context) {
 	username, exists := c.Get("username")
 	if !exists {
 		errs.Fail(c, http.StatusUnauthorized, "Not authenticated")

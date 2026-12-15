@@ -290,10 +290,8 @@ const loadConfigs = () => {
   useNuxtApp()
     .$api.get('/webconfigs')
     .then((res) => {
-      if (res.data.success) {
-        // Filter only caddy configs or create from webconfigs
-        configs.value = res.data.configs || []
-      }
+      // Filter only caddy configs or create from webconfigs
+      configs.value = res.data.configs || []
     })
     .catch((error) => {
       console.error('Error loading configs:', error)
@@ -304,12 +302,10 @@ const checkCaddyStatus = () => {
   useNuxtApp()
     .$api.get('/caddy/status')
     .then((res) => {
-      if (res.data.success) {
-        caddyStatus.value = res.data
-        isInstalled.value = res.data.installed || false
-        isActive.value = res.data.active || false
-        version.value = res.data.version || ''
-      }
+      caddyStatus.value = res.data
+      isInstalled.value = res.data.installed || false
+      isActive.value = res.data.active || false
+      version.value = res.data.version || ''
     })
     .catch((error) => {
       console.error('Error checking caddy status:', error)

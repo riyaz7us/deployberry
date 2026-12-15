@@ -48,8 +48,8 @@ func hasAnyFile(dir string, candidates []string) bool {
 	return false
 }
 
-// InspectGitHandler inspects a remote repository shallowly to detect compose or dockerfile
-func InspectGitHandler(c *gin.Context) {
+// inspectGitHandler inspects a remote repository shallowly to detect compose or dockerfile
+func inspectGitHandler(c *gin.Context) {
 	var req InspectGitRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)

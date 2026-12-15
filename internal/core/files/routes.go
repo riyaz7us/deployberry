@@ -9,17 +9,17 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	{
 		// File Manager routes
 		files.GET("", ListFiles)
-		files.POST("/upload", UploadFile)
+		files.POST("/upload", uploadFile)
 		files.POST("/delete", DeleteFile)
 		files.POST("/mkdir", CreateDirectory)
 		files.POST("/rename", RenameFile)
-		filemanager.POST("/download", DownloadFile)
+		filemanager.POST("/download", downloadFile)
 		filemanager.POST("/read", ReadFile)
 		filemanager.POST("/write", WriteFile)
 
 		// Git Management routes
-		git.POST("/operation", ExecuteGitOperation)
-		git.GET("/status", GetGitStatus)
-		git.GET("/ssh-key", GetSSHKey)
+		git.POST("/operation", executeGitOperation)
+		git.GET("/status", getGitStatus)
+		git.GET("/ssh-key", getSSHKey)
 	}
 }

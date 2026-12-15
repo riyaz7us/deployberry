@@ -159,8 +159,8 @@ func endInstall(app *repository.Application, status string) {
 	statusChanges.Notify()
 }
 
-// InstallHandler handles deploying container applications
-func InstallHandler(c *gin.Context) {
+// installHandler handles deploying container applications
+func installHandler(c *gin.Context) {
 	slug := c.Param("slug")
 
 	var req InstallRequest

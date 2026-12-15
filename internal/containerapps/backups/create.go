@@ -210,13 +210,15 @@ func (c *contents) inWords() []string {
 // describe collects what a backup of the app has to contain.
 func describe(ctx context.Context, b *repository.Backup) (*manifest, error) {
 	m := &manifest{Version: manifestVersion, CreatedAt: time.Now()}
-	db := repository.GetDB()
-	if err := db.Where("id = ?", b.ApplicationID).First(&m.App).Error; err != nil {
-		return nil, errs.Wrap(err, "Failed to load the app")
+	app, err := repository.FindApp(b.ApplicationID)
+	if err != nil {
+		return nil, err
 	}
-	if err := db.Where("application_id = ?", b.ApplicationID).First(&m.ContainerApp).Error; err != nil {
-		return nil, errs.Wrap(err, "Failed to load the app's container settings")
+	containerApp, err := repository.FindContainerApp(b.ApplicationID)
+	if err != nil {
+		return nil, err
 	}
+	m.App, m.ContainerApp = *app, *containerApp
 	m.SettingsSaved = m.ContainerApp.SettingsSaved
 
 	info, err := os.Lstat(m.App.Path)

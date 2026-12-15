@@ -18,14 +18,12 @@ import (
 
 // getContainerAppContext loads ContainerApp metadata, manifest, and template variables for an application
 func getContainerAppContext(app *repository.Application) (*repository.ContainerApp, *manifest.Manifest, map[string]string, error) {
-	db := repository.GetDB()
-	var containerApp repository.ContainerApp
-	if err := db.Where("application_id = ?", app.ID).First(&containerApp).Error; err != nil {
-		return nil, nil, nil, errs.Wrap(err, "Failed to load the app's container settings")
+	containerApp, err := repository.FindContainerApp(app.ID)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 
 	var m *manifest.Manifest
-	var err error
 	if app.Provider == "custom" {
 		m = &manifest.Manifest{
 			ComposeTemplate: containerApp.ComposeFile,
@@ -37,22 +35,22 @@ func getContainerAppContext(app *repository.Application) (*repository.ContainerA
 		}
 	}
 
-	userVars, err := storedVars(app, &containerApp)
+	userVars, err := storedVars(app, containerApp)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	applyDefaults(m, userVars)
 
-	return &containerApp, m, composeVars(app, &containerApp, userVars), nil
+	return containerApp, m, composeVars(app, containerApp, userVars), nil
 }
 
-// DeleteContainerAppInternal cleans up a container application.
+// deleteContainerApp cleans up a container application.
 // It deliberately avoids loading the manifest so apps remain deletable even if their manifest is unavailable.
 // With keepData, the containers are removed but volumes, files and web configs stay.
-func DeleteContainerAppInternal(app *repository.Application, keepData bool) error {
+func deleteContainerApp(app *repository.Application, keepData bool) error {
 	db := repository.GetDB()
-	var containerApp repository.ContainerApp
-	hasContainerApp := db.Where("application_id = ?", app.ID).First(&containerApp).Error == nil
+	containerApp, err := repository.FindContainerApp(app.ID)
+	hasContainerApp := err == nil
 
 	var unnamed []string
 	if !keepData {
@@ -72,12 +70,12 @@ func DeleteContainerAppInternal(app *repository.Application, keepData bool) erro
 
 	// 2. Drop the web server config (this reloads Caddy)
 	if app.Domain != "" && !keepData {
-		webservers.DeleteWebConfigInternal(app.Domain)
+		webservers.DeleteWebConfig(app.Domain)
 	}
 
 	// 3. Remove GORM records
 	if hasContainerApp {
-		db.Delete(&containerApp)
+		db.Delete(containerApp)
 	}
 	db.Where("application_id = ?", app.ID).Delete(&repository.BackupSchedule{})
 	if err := db.Delete(app).Error; err != nil {
@@ -114,8 +112,8 @@ func unnamedVolumes(app *repository.Application) []string {
 	return names
 }
 
-// UpdateContainerAppInternal executes update steps for container applications
-func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, error) {
+// updateContainerApp executes update steps for container applications
+func updateContainerApp(app *repository.Application) ([]StepResult, error) {
 	db := repository.GetDB()
 	containerApp, m, vars, err := getContainerAppContext(app)
 	if err != nil {
@@ -145,8 +143,8 @@ func UpdateContainerAppInternal(app *repository.Application) ([]StepResult, erro
 	return RunLifecycle(m, m.ComposeTemplate, vars, containerApp.ContainerName, true)
 }
 
-// RunContainerAppCommandInternal runs a command inside a container app
-func RunContainerAppCommandInternal(app *repository.Application, commandName string, commandArgs map[string]string) (string, error) {
+// runContainerAppCommand runs a command inside a container app
+func runContainerAppCommand(app *repository.Application, commandName string, commandArgs map[string]string) (string, error) {
 	containerApp, m, vars, err := getContainerAppContext(app)
 	if err != nil {
 		return "", err
@@ -182,8 +180,8 @@ func RunContainerAppCommandInternal(app *repository.Application, commandName str
 	return res.Output, nil
 }
 
-// GetContainerAppLogsInternal retrieves the logs of a container application
-func GetContainerAppLogsInternal(app *repository.Application, tailLines string) (string, error) {
+// containerAppLogs retrieves the logs of a container application
+func containerAppLogs(app *repository.Application, tailLines string) (string, error) {
 	tail := ""
 	if n, err := strconv.Atoi(tailLines); err == nil && n > 0 {
 		tail = fmt.Sprintf(" --tail %d", n)

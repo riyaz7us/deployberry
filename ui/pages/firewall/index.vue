@@ -343,9 +343,7 @@ const filteredRules = computed(() => {
 const loadStatus = () => {
   useNuxtApp().$api.get('/firewall/status')
     .then((res) => {
-      if (res.data.success) {
-        status.value = res.data
-      }
+      status.value = res.data
     })
     .catch((err) => {
       console.error('Error fetching firewall status:', err)
@@ -356,9 +354,7 @@ const loadRules = () => {
   loading.value = true
   useNuxtApp().$api.get('/firewall/rules')
     .then((res) => {
-      if (res.data.success) {
-        rules.value = res.data.rules || []
-      }
+      rules.value = res.data.rules || []
     })
     .catch((err) => {
       console.error('Error loading firewall rules:', err)
@@ -382,12 +378,10 @@ const confirmEnableFirewall = () => {
   actionLoading.value = true
   const portsToEnable = Array.from(new Set(['7717', ...selectedPorts.value]))
   useNuxtApp().$api.post('/firewall/enable', { ports: portsToEnable })
-    .then((res) => {
-      if (res.data.success) {
-        snackbar.add({ type: 'success', text: 'Firewall enabled successfully' })
-        showEnableModal.value = false
-        loadAll()
-      }
+    .then(() => {
+      snackbar.add({ type: 'success', text: 'Firewall enabled successfully' })
+      showEnableModal.value = false
+      loadAll()
     })
     .catch((err) => {
       const errRes = useNuxtApp().$api.getError(err)
@@ -406,11 +400,9 @@ const toggleFirewall = (enable) => {
 
   actionLoading.value = true
   useNuxtApp().$api.post('/firewall/disable')
-    .then((res) => {
-      if (res.data.success) {
-        snackbar.add({ type: 'success', text: 'Firewall disabled' })
-        loadAll()
-      }
+    .then(() => {
+      snackbar.add({ type: 'success', text: 'Firewall disabled' })
+      loadAll()
     })
     .catch((err) => {
       const errRes = useNuxtApp().$api.getError(err)
@@ -444,12 +436,10 @@ const submitRule = () => {
   if (!newRule.value.port) return
   addLoading.value = true
   useNuxtApp().$api.post('/firewall/rule/add', newRule.value)
-    .then((res) => {
-      if (res.data.success) {
-        snackbar.add({ type: 'success', text: `Rule for port ${newRule.value.port} added` })
-        resetForm()
-        loadAll()
-      }
+    .then(() => {
+      snackbar.add({ type: 'success', text: `Rule for port ${newRule.value.port} added` })
+      resetForm()
+      loadAll()
     })
     .catch((err) => {
       const errRes = useNuxtApp().$api.getError(err)
@@ -468,11 +458,9 @@ const confirmDeleteRule = (rule) => {
 const deleteRule = (rule) => {
   deleteLoadingId.value = rule.id
   useNuxtApp().$api.post('/firewall/rule/delete', rule)
-    .then((res) => {
-      if (res.data.success) {
-        snackbar.add({ type: 'success', text: `Rule #${rule.id || rule.port} deleted` })
-        loadAll()
-      }
+    .then(() => {
+      snackbar.add({ type: 'success', text: `Rule #${rule.id || rule.port} deleted` })
+      loadAll()
     })
     .catch((err) => {
       const errRes = useNuxtApp().$api.getError(err)

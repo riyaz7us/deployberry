@@ -85,13 +85,9 @@ onMounted(async () => {
     loading.value = true;
     error.value = '';
     const res = await useNuxtApp().$api.get("/containerapps/registry");
-    if (res.data?.success) {
-      apps.value = res.data?.apps || [];
-    } else {
-      throw new Error(res.data?.error || "Failed to fetch registry applications");
-    }
+    apps.value = res.data?.apps || [];
   } catch (err) {
-    error.value = err.response?.data?.error || err.message || "Failed to load container registry";
+    error.value = useNuxtApp().$api.getError(err).error;
   } finally {
     loading.value = false;
   }

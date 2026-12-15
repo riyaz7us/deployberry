@@ -46,7 +46,7 @@ func CaddyStatus(c *gin.Context) {
 	})
 }
 
-func ListSites(c *gin.Context) {
+func listSites(c *gin.Context) {
 	var webConfigs []repository.WebConfig
 	if err := repository.GetDB().Find(&webConfigs).Error; err != nil {
 		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to list the site configurations"))
@@ -70,7 +70,7 @@ func ListSites(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "configs": configList})
 }
 
-func CreateSite(c *gin.Context) {
+func createSite(c *gin.Context) {
 	var cfg webservers.WebConfig
 	if err := c.ShouldBindJSON(&cfg); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)
@@ -95,9 +95,9 @@ func CreateSite(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration created successfully"})
 }
 
-// DeploySite writes a stored configuration to Caddy again. The recreate route does the same:
+// deploySite writes a stored configuration to Caddy again. The recreate route does the same:
 // Caddy's file for a site is always rewritten whole.
-func DeploySite(c *gin.Context) {
+func deploySite(c *gin.Context) {
 	err := webservers.Redeploy(c.Param("domain"))
 	if errors.Is(err, webservers.ErrNotFound) {
 		errs.Fail(c, http.StatusNotFound, "Configuration not found")
@@ -114,7 +114,7 @@ func DeploySite(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deployed successfully"})
 }
 
-func DeleteSite(c *gin.Context) {
-	webservers.DeleteWebConfigInternal(c.Param("domain"))
+func deleteSite(c *gin.Context) {
+	webservers.DeleteWebConfig(c.Param("domain"))
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deleted"})
 }

@@ -9,7 +9,7 @@ Last checked: 2026-12-15.
 ## API routes with no caller
 
 ### Git operations: `POST /api/git/operation`, `GET /api/git/status`
-- Handlers: `internal/core/files/git.go` (`ExecuteGitOperation`, `GetGitStatus`)
+- Handlers: `internal/core/files/git.go` (`executeGitOperation`, `getGitStatus`)
 - Logic: `internal/shared/files/git.go`: `GetGitRepoStatus`, `GitForcePull`, `GitStash`,
   `GitApplyStash`, `GitResetHard`, `GitStatusCmd`, `GitLog`, `GitFetch`, `GitBranch`,
   `GitCheckout`, and the `GitStatus` type
@@ -19,14 +19,14 @@ Last checked: 2026-12-15.
   `reset --hard` or `checkout` on any repository on the server. Limit it to app folders.
 
 ### Old registry actions: `POST /api/containerapps/registry/:slug/update`, `.../command`, `DELETE .../delete`
-- Handlers: `internal/containerapps/handler.go` (`UpdateHandler`, `CommandHandler`,
-  `DeleteHandler`, `findAppByPath`) and the `AppActionRequest` and `CommandRequest` types
+- Handlers: `internal/containerapps/handler.go` (`updateHandler`, `commandHandler`,
+  `deleteHandler`, `findAppByPath`) and the `AppActionRequest` and `CommandRequest` types
 - `/api/applications/:id/update`, `/command` and `DELETE /api/applications/:id` do the same jobs.
 - Quirks: `:slug` is ignored, and the app is found by the `path` field in the request body.
-  `CommandHandler` does not take the app lock, unlike the `/applications` routes.
+  `commandHandler` does not take the app lock, unlike the `/applications` routes.
 
 ### App variables: `GET /api/applications/:id/config`, `PUT /api/applications/:id/config`
-- Handlers: `internal/containerapps/apps.go` (`GetApplicationConfig`, `UpdateApplication`) and the
+- Handlers: `internal/containerapps/apps.go` (`getApplicationConfig`, `updateApplication`) and the
   `ApplicationConfig` type
 - Quirks: `PUT` ignores `:id` and finds the app by the `path` field in the body. It saves the
   variables but does not write them to the app or restart it.
@@ -46,8 +46,8 @@ Last checked: 2026-12-15.
 
 - `OtherApps` and `AppProvider` (`internal/containerapps/otherapps.go`) let another release manage
   apps that do not run in Docker (the "legacy/native" release) through the `/applications` API.
-  No code in this repository sets `OtherApps`. Without it, apps whose `language` is not `docker`
-  are only listed.
-- Code that depends on it: `isContainerApp`, `loadApp`'s `managedOnly` check and `nativeAppError`
-  in `internal/containerapps/apps.go`, and the `process_manager` field that
-  `ui/pages/applications/[id].vue` shows.
+  Only the `legacy/native` branch sets `OtherApps`; on master nothing does. Without it, apps that
+  do not run in Docker are only listed.
+- Code that depends on it: `Application.InDocker` (`internal/shared/repository/apps.go`),
+  `loadApp`'s `managedOnly` check and `nativeAppError` in `internal/containerapps/apps.go`, and the
+  `process_manager` field that `ui/pages/applications/[id].vue` shows.

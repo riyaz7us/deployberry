@@ -19,9 +19,9 @@ const (
 	keepAliveInterval = 25 * time.Second
 )
 
-// Stream sends live data as server-sent events: the latest value of each topic in ?topics=a,b at
+// streamHandler sends live data as server-sent events: the latest value of each topic in ?topics=a,b at
 // first, and again whenever one changes.
-func Stream(c *gin.Context) {
+func streamHandler(c *gin.Context) {
 	topics := strings.Split(c.Query("topics"), ",")
 	if len(topics) > maxTopics {
 		errs.Fail(c, http.StatusBadRequest, "Too many topics")

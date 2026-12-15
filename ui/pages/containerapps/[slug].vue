@@ -484,6 +484,7 @@
 <script setup>
 const route = useRoute();
 const router = useRouter();
+const snackbar = useSnackbar();
 const slug = route.params.slug;
 
 // State Variables
@@ -538,24 +539,20 @@ const loadManifestRequirements = async () => {
     loading.value = true;
     error.value = '';
     const res = await useNuxtApp().$api.get(`/containerapps/registry/${slug}/requirements`);
-    if (res.data?.success) {
-      requirements.value = res.data;
+    requirements.value = res.data;
 
-      // Auto pre-populate variables default values
-      if (requirements.value.variables) {
-        requirements.value.variables.forEach(v => {
-          installForm.value.vars[v.key] = v.default || '';
-        });
-      }
-
-      // Default domain name and app slug
-      installForm.value.appName = slug === 'custom' ? 'my-container-app' : slug;
-      installForm.value.domain = slug === 'custom' ? 'container.localhost' : `${slug}.localhost`;
-    } else {
-      throw new Error(res.data?.error || "Failed to fetch requirements");
+    // Auto pre-populate variables default values
+    if (requirements.value.variables) {
+      requirements.value.variables.forEach(v => {
+        installForm.value.vars[v.key] = v.default || '';
+      });
     }
+
+    // Default domain name and app slug
+    installForm.value.appName = slug === 'custom' ? 'my-container-app' : slug;
+    installForm.value.domain = slug === 'custom' ? 'container.localhost' : `${slug}.localhost`;
   } catch (err) {
-    error.value = err.response?.data?.error || err.message || "Failed to parse registry configurations";
+    error.value = useNuxtApp().$api.getError(err).error;
   } finally {
     loading.value = false;
   }
@@ -563,7 +560,7 @@ const loadManifestRequirements = async () => {
 
 const inspectGitRepo = async () => {
   if (!installForm.value.gitRepo) {
-    useNuxtApp().$toast?.error("Please enter a Git repository URL first");
+    snackbar.add({ type: 'error', text: "Please enter a Git repository URL first" });
     return;
   }
   try {
@@ -576,35 +573,31 @@ const inspectGitRepo = async () => {
       gitBranch: installForm.value.gitBranch
     });
 
-    if (res.data?.success) {
-      gitInspectResult.value = res.data;
-      if (res.data.hasCompose) {
-        gitBuildMode.value = 'compose';
-        installForm.value.compose_template = res.data.composeFile || '';
-        if (res.data.detectedPort) {
-          installForm.value.container_port = res.data.detectedPort;
-        }
-      } else if (res.data.hasDockerfile) {
-        gitBuildMode.value = 'dockerfile';
-        installForm.value.compose_template = '';
-      } else {
-        gitBuildMode.value = 'dockerfile';
+    gitInspectResult.value = res.data;
+    if (res.data.hasCompose) {
+      gitBuildMode.value = 'compose';
+      installForm.value.compose_template = res.data.composeFile || '';
+      if (res.data.detectedPort) {
+        installForm.value.container_port = res.data.detectedPort;
       }
-
-      if (res.data.envExample) {
-        installForm.value.env_content = res.data.envExample;
-      }
-      if (res.data.detectedProfiles && res.data.detectedProfiles.length) {
-        detectedProfiles.value = res.data.detectedProfiles;
-      }
-      useNuxtApp().$toast?.success("Repository inspected successfully!");
+    } else if (res.data.hasDockerfile) {
+      gitBuildMode.value = 'dockerfile';
+      installForm.value.compose_template = '';
     } else {
-      throw new Error(res.data?.error || "Failed to inspect repository");
+      gitBuildMode.value = 'dockerfile';
     }
+
+    if (res.data.envExample) {
+      installForm.value.env_content = res.data.envExample;
+    }
+    if (res.data.detectedProfiles && res.data.detectedProfiles.length) {
+      detectedProfiles.value = res.data.detectedProfiles;
+    }
+    snackbar.add({ type: 'success', text: "Repository inspected successfully!" });
   } catch (err) {
-    const errMsg = err.response?.data?.error || err.message || "Git inspection failed";
+    const errMsg = useNuxtApp().$api.getError(err).error;
     gitInspectError.value = errMsg;
-    useNuxtApp().$toast?.error(errMsg);
+    snackbar.add({ type: 'error', text: errMsg });
   } finally {
     gitInspectLoading.value = false;
   }
@@ -681,15 +674,10 @@ const launchDeployment = async () => {
 
     const response = await useNuxtApp().$api.post(`/containerapps/registry/${slug}/install`, payload);
 
-    if (response.data.success) {
-      deployStatus.value = 'success';
-      deployWarning.value = response.data.warning || '';
-      stepsLogs.value = response.data.steps || [{ name: "Docker compose deployment", output: "Container deployed successfully" }];
-      useNuxtApp().$toast?.success("Container stack deployed successfully!");
-    } else {
-      deployStatus.value = 'error';
-      stepsLogs.value = response.data.steps || [{ name: "Deployment run", error: response.data.error || "Execution error" }];
-    }
+    deployStatus.value = 'success';
+    deployWarning.value = response.data.warning || '';
+    stepsLogs.value = response.data.steps || [{ name: "Docker compose deployment", output: "Container deployed successfully" }];
+    snackbar.add({ type: 'success', text: "Container stack deployed successfully!" });
   } catch (err) {
     deployStatus.value = 'error';
     const errRes = useNuxtApp().$api.getError(err);

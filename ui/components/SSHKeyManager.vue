@@ -134,21 +134,17 @@ const loadSSHKey = async () => {
   try {
     const response = await useNuxtApp().$api.get('/git/ssh-key')
 
-    if (response.data.success) {
-      sshKey.value = response.data
-      publicKey.value = response.data.public_key
-      keyExists.value = response.data.key_exists
-      keyPath.value = response.data.key_path
+    sshKey.value = response.data
+    publicKey.value = response.data.public_key
+    keyExists.value = response.data.key_exists
+    keyPath.value = response.data.key_path
 
-      snackbar.add({
-        type: 'success',
-        text: response.data.message,
-      })
-    } else {
-      throw new Error(response.data.message || 'Failed to load SSH key')
-    }
+    snackbar.add({
+      type: 'success',
+      text: response.data.message,
+    })
   } catch (err) {
-    error.value = err.response?.data?.error || err.message || 'Failed to load SSH key'
+    error.value = useNuxtApp().$api.getError(err).error
     console.error('SSH key error:', err)
   } finally {
     loading.value = false

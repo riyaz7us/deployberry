@@ -226,20 +226,16 @@ const toggleAppStatus = async (app) => {
 	try {
 		const response = await useNuxtApp().$api.post(`/applications/${app.id}/${action}`)
 		
-		if (response.data.success) {
-			// Update local status
-			const index = applications.value.findIndex(a => a.id === app.id)
-			if (index !== -1) {
-				applications.value[index].status = response.data.status
-			}
-			
-			snackbar.add({
-				type: "success",
-				text: action === 'start' ? 'Application started' : 'Application stopped'
-			})
-		} else {
-			throw new Error(response.data.message || `Failed to ${action} application`)
+		// Update local status
+		const index = applications.value.findIndex(a => a.id === app.id)
+		if (index !== -1) {
+			applications.value[index].status = response.data.status
 		}
+
+		snackbar.add({
+			type: "success",
+			text: action === 'start' ? 'Application started' : 'Application stopped'
+		})
 	} catch (error) {
 		console.error(`Failed to ${action} application:`, error)
 		snackbar.add({
