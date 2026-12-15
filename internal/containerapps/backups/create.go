@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/restic"
@@ -70,7 +70,7 @@ func queueBackup(app repository.Application, trigger string, stopApp bool) (*rep
 func newRecord(app repository.Application, trigger string, stopApp bool) (*repository.Backup, error) {
 	b := &repository.Backup{ApplicationID: app.ID, AppName: app.Title, Trigger: trigger, StopApp: stopApp, Status: statusQueued}
 	if err := repository.GetDB().Create(b).Error; err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to create the backup record")
 	}
 	changes.Notify()
 	return b, nil
@@ -88,7 +88,7 @@ func finish(b *repository.Backup, err error) {
 	progress.set(b.ID, "")
 	columns := map[string]any{"status": statusCompleted, "finished_at": time.Now()}
 	if err != nil {
-		log.Printf("[backup] %s: %v", b.AppName, err)
+		errs.Log("[backup] "+b.AppName+":", err)
 		columns["status"], columns["error"] = statusFailed, err.Error()
 	}
 	update(b, columns)
@@ -121,11 +121,11 @@ func createSnapshot(ctx context.Context, b *repository.Backup) (err error) {
 	}
 	staging := stagingDir(b.ApplicationID)
 	if err := os.RemoveAll(staging); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to clear the staging folder")
 	}
 	defer os.RemoveAll(staging)
 	if err := os.MkdirAll(filepath.Join(staging, databasesDir), 0700); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to create the staging folder")
 	}
 
 	// Services are stopped before the databases are exported, so that files and databases match
@@ -157,10 +157,10 @@ func createSnapshot(ctx context.Context, b *repository.Backup) (err error) {
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to encode the backup manifest")
 	}
 	if err := os.WriteFile(filepath.Join(staging, manifestFile), data, 0600); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to write the backup manifest")
 	}
 
 	paths := []string{staging, m.App.Path}
@@ -212,16 +212,16 @@ func describe(ctx context.Context, b *repository.Backup) (*manifest, error) {
 	m := &manifest{Version: manifestVersion, CreatedAt: time.Now()}
 	db := repository.GetDB()
 	if err := db.Where("id = ?", b.ApplicationID).First(&m.App).Error; err != nil {
-		return nil, fmt.Errorf("failed to load the app: %w", err)
+		return nil, errs.Wrap(err, "Failed to load the app")
 	}
 	if err := db.Where("application_id = ?", b.ApplicationID).First(&m.ContainerApp).Error; err != nil {
-		return nil, fmt.Errorf("failed to load the app: %w", err)
+		return nil, errs.Wrap(err, "Failed to load the app's container settings")
 	}
 	m.SettingsSaved = m.ContainerApp.SettingsSaved
 
 	info, err := os.Lstat(m.App.Path)
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to read the app folder")
 	}
 	if !info.IsDir() {
 		return nil, fmt.Errorf("%s is not a folder", m.App.Path) // of a link, only the link would be stored
@@ -242,7 +242,7 @@ func describe(ctx context.Context, b *repository.Backup) (*manifest, error) {
 	for i, v := range plan.Volumes {
 		info, err := os.Lstat(v.Path)
 		if err != nil {
-			return nil, fmt.Errorf("volume %s: %w", v.Name, err)
+			return nil, errs.Wrapf(err, "Failed to read volume %s", v.Name)
 		}
 		plan.Volumes[i].Owner = ownerOf(info)
 	}
@@ -298,7 +298,7 @@ func upload(ctx context.Context, b *repository.Backup) {
 	snapshot, url, err := copyToRemote(ctx, b)
 	progress.set(b.ID, "")
 	if err != nil {
-		log.Printf("[backup] %s: copy to S3: %v", b.AppName, err)
+		errs.Log("[backup] "+b.AppName+": copy to S3:", err)
 		update(b, map[string]any{"remote_status": statusFailed, "remote_error": err.Error()})
 		return
 	}

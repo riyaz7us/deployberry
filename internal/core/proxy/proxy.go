@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/webservers"
 
@@ -15,7 +16,7 @@ import (
 func InstallCaddy(c *gin.Context) {
 	steps, err := webservers.InstallCaddy()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Caddy installed", "steps": steps})
@@ -25,7 +26,7 @@ func CaddyAction(action string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		steps, err := webservers.CaddyAction(action)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+			errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Caddy %s successful", action), "steps": steps})
@@ -48,7 +49,7 @@ func CaddyStatus(c *gin.Context) {
 func ListSites(c *gin.Context) {
 	var webConfigs []repository.WebConfig
 	if err := repository.GetDB().Find(&webConfigs).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to list the site configurations"))
 		return
 	}
 
@@ -72,23 +73,23 @@ func ListSites(c *gin.Context) {
 func CreateSite(c *gin.Context) {
 	var cfg webservers.WebConfig
 	if err := c.ShouldBindJSON(&cfg); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	if cfg.RootPath == "" {
 		cfg.RootPath = "/var/www/html"
 	}
 	if err := cfg.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	err := webservers.CreateWebConfigs(cfg)
 	if webservers.IsCaddyUnavailable(err) {
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration saved", "warning": err.Error()})
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration saved", "warning": errs.Message(err)})
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration created successfully"})
@@ -99,15 +100,15 @@ func CreateSite(c *gin.Context) {
 func DeploySite(c *gin.Context) {
 	err := webservers.Redeploy(c.Param("domain"))
 	if errors.Is(err, webservers.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Configuration not found"})
+		errs.Fail(c, http.StatusNotFound, "Configuration not found")
 		return
 	}
 	if webservers.IsCaddyUnavailable(err) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusConflict, err)
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deployment failed", "details": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Deployment failed: %w", err))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Configuration deployed successfully"})

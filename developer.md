@@ -92,6 +92,35 @@ ENV=dev go run ./cmd/deployberry-agent
 
 All API endpoints are prefixed with `/api` and require authorization (using the `AuthMiddleware`) unless specified as public.
 
+### ⚠️ Errors
+
+A failed request answers with an HTTP error status and this body:
+```json
+{
+  "success": false,
+  "error": "Failed to create the backup record",
+  "details": {
+    "cause": "Failed to create the backup record: database is locked",
+    "stack": [
+      "containerapps/backups.newRecord (create.go:73)",
+      "containerapps/backups.queueBackup (create.go:47)",
+      "containerapps/backups.createHandler (handlers.go:119)"
+    ]
+  }
+}
+```
+- `error` says what failed, for the user. The UI shows only this.
+- `details` is for developers: `cause` is the whole chain of errors, and `stack` is where the first one was made, newest call first. It is left out when it adds nothing to `error`, such as for invalid input. The UI writes it to the browser console.
+- Some endpoints add fields, such as the `steps` of an installation.
+- Endpoints that work without a login (`/api/login` and backup downloads) send no `details`. The server logs them instead.
+
+Every error the server answers with status 500 or more is also logged, with its stack.
+
+In the backend, `internal/shared/errs` makes these errors (see its package comment):
+- `errs.Wrap(err, "Failed to ...")` where an error comes from outside the program: the database, a file, a command, Docker. The message names what failed. It replaces the top-level message, and the original error goes to `details`.
+- `fmt.Errorf("...: %w", err)` where the user needs the cause's own message too, such as a validation error or the reason a command gives.
+- `errs.Respond`, `errs.Fail` and `errs.RespondPublic` send the response. `errs.Log` logs an error with its stack, for background jobs.
+
 ### 🔐 Authentication
 
 #### `POST /api/login` (Public)

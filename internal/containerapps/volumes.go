@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
 )
 
@@ -43,9 +44,9 @@ func imageVolumePaths(image string) ([]string, error) {
 	res := shell.ExecuteCommand("docker image inspect --format '{{json .Config.Volumes}}' " + ref)
 	if !res.Success {
 		if !pull.Success {
-			return nil, fmt.Errorf("failed to pull image %s: %s", image, pull.Output)
+			return nil, fmt.Errorf("Failed to pull the image %s: %w", image, pull.Error)
 		}
-		return nil, fmt.Errorf("failed to inspect image %s: %s", image, res.Output)
+		return nil, fmt.Errorf("Failed to inspect the image %s: %w", image, res.Error)
 	}
 	return parseImageVolumes(res.Output)
 }
@@ -53,7 +54,7 @@ func imageVolumePaths(image string) ([]string, error) {
 func parseImageVolumes(output string) ([]string, error) {
 	var declared map[string]struct{}
 	if err := json.Unmarshal([]byte(output), &declared); err != nil {
-		return nil, fmt.Errorf("failed to read the image's volumes: %w", err)
+		return nil, errs.Wrap(err, "Failed to read the image's volumes")
 	}
 	var result []string
 	for p := range declared {

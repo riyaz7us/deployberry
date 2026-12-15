@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/restic"
@@ -54,17 +55,17 @@ func readConfig(key string) (string, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil
 	}
-	return config.Value, err
+	return config.Value, errs.Wrapf(err, "Failed to read the setting %s", key)
 }
 
 func writeConfig(key, value string) error {
 	var config repository.Config
 	db := repository.GetDB()
 	if err := db.Where("key = ?", key).Limit(1).Find(&config).Error; err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to read the setting %s", key)
 	}
 	config.Key, config.Value = key, value
-	return db.Save(&config).Error
+	return errs.Wrapf(db.Save(&config).Error, "Failed to save the setting %s", key)
 }
 
 func loadSettings() (settings, error) {
@@ -73,13 +74,13 @@ func loadSettings() (settings, error) {
 	if err != nil || value == "" {
 		return s, err
 	}
-	return s, json.Unmarshal([]byte(value), &s)
+	return s, errs.Wrap(json.Unmarshal([]byte(value), &s), "Failed to decode the backup settings")
 }
 
 func (s settings) save() error {
 	value, err := json.Marshal(s)
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to encode the backup settings")
 	}
 	return writeConfig(settingsKey, string(value))
 }

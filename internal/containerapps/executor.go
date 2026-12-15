@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/files"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
@@ -78,11 +79,11 @@ func writeEnvFile(appPath string, vars map[string]string) error {
 		b.WriteString(fmt.Sprintf("%s=%s\n", k, v))
 	}
 	if err := os.WriteFile(envPath, []byte(b.String()), 0600); err != nil {
-		return fmt.Errorf("failed to write .env file: %w", err)
+		return errs.Wrap(err, "Failed to write the .env file")
 	}
 	// WriteFile keeps the mode of an existing file, such as an .env from a Git repository
 	if err := os.Chmod(envPath, 0600); err != nil {
-		return fmt.Errorf("failed to protect .env file: %w", err)
+		return errs.Wrap(err, "Failed to protect the .env file")
 	}
 	return nil
 }
@@ -105,20 +106,16 @@ func writeComposeStack(appPath string, composeContent string, vars map[string]st
 	composeContent = SanitizeComposeContent(shell.SubstituteVars(composeContent, vars))
 	composePath := filepath.Join(appPath, "docker-compose.yml")
 	if err := os.WriteFile(composePath, []byte(composeContent), 0644); err != nil {
-		return fmt.Errorf("failed to write docker-compose.yml: %w", err)
+		return errs.Wrap(err, "Failed to write docker-compose.yml")
 	}
 
 	return writeEnvFile(appPath, vars)
 }
 
-// runCompose runs a compose action on the app's stack
+// runCompose runs a compose action on the app's stack. Its error is the command's stderr.
 func runCompose(appPath string, action string) error {
 	cmd := fmt.Sprintf("cd %s && %s %s", shell.EscapeShellArg(appPath), GetComposeCmd(), action)
-	res := shell.ExecuteCommand(cmd)
-	if !res.Success {
-		return fmt.Errorf("docker compose failed (%s): %v\nOutput: %s", action, res.Error, res.Output)
-	}
-	return nil
+	return shell.ExecuteCommand(cmd).Error
 }
 
 // ExecuteInContainer executes a command inside the primary container of the compose stack
@@ -137,7 +134,7 @@ func ExecuteInContainer(appPath string, serviceName string, command string) shel
 func RunSourceDeployment(vars map[string]string) error {
 	appPath := vars["APP_PATH"]
 	if err := os.MkdirAll(appPath, 0755); err != nil {
-		return fmt.Errorf("failed to create app directory: %w", err)
+		return errs.Wrap(err, "Failed to create the app directory")
 	}
 
 	method := vars["DEPLOYMENT_METHOD"]
@@ -176,7 +173,7 @@ func pullSource(appPath, branch string) error {
 			path := filepath.Join(appPath, name)
 			_ = os.Remove(path) // a new file gets the strict mode, not the one from the repository
 			if err := os.WriteFile(path, content, 0600); err != nil {
-				return fmt.Errorf("failed to restore %s: %w", name, err)
+				return errs.Wrapf(err, "Failed to restore %s", name)
 			}
 		}
 		return nil
@@ -188,16 +185,16 @@ func pullSource(appPath, branch string) error {
 		}
 		content, err := os.ReadFile(filepath.Join(appPath, name))
 		if err != nil {
-			return errors.Join(fmt.Errorf("failed to read %s: %w", name, err), restore())
+			return errors.Join(errs.Wrapf(err, "Failed to read %s", name), restore())
 		}
 		generated[name] = content
 		if _, err := files.ExecGit(appPath, "checkout", "HEAD", "--", name); err != nil {
-			return errors.Join(fmt.Errorf("failed to reset %s: %w", name, err), restore())
+			return errors.Join(fmt.Errorf("Failed to reset %s: %w", name, err), restore())
 		}
 	}
 
 	if result := files.GitPull(files.GitOperation{Path: appPath, Branch: branch}); !result.Success {
-		return errors.Join(fmt.Errorf("git pull failed: %s", result.Error), restore())
+		return errors.Join(errs.Newf("Git pull failed: %s", result.Error), restore())
 	}
 	return nil
 }
@@ -214,7 +211,7 @@ func executeSteps(steps []manifest.Step, vars map[string]string, appPath string,
 			res := shell.ExecuteCommand(stepRunSubbed)
 			output = res.Output
 			if !res.Success {
-				err = fmt.Errorf("%s step '%s' failed on host: %v", phaseName, step.Name, res.Error)
+				err = fmt.Errorf("The %s step '%s' failed on the host: %w", phaseName, step.Name, res.Error)
 			}
 		} else {
 			targetService := defaultService
@@ -224,7 +221,7 @@ func executeSteps(steps []manifest.Step, vars map[string]string, appPath string,
 			res := ExecuteInContainer(appPath, targetService, stepRunSubbed)
 			output = res.Output
 			if !res.Success {
-				err = fmt.Errorf("%s step '%s' failed inside container service '%s': %v", phaseName, step.Name, targetService, res.Error)
+				err = fmt.Errorf("The %s step '%s' failed inside the container service '%s': %w", phaseName, step.Name, targetService, res.Error)
 			}
 		}
 
@@ -253,7 +250,7 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 	// 1. Fetch source repository if configured
 	if vars["DEPLOYMENT_METHOD"] == "git" {
 		if err := RunSourceDeployment(vars); err != nil {
-			return nil, fmt.Errorf("source deployment failed: %w", err)
+			return nil, fmt.Errorf("Failed to fetch the app's source code: %w", err)
 		}
 	}
 
@@ -273,7 +270,7 @@ func RunLifecycle(m *manifest.Manifest, composeContent string, vars map[string]s
 		setAppOwnership(appPath)
 	}
 	if err := runCompose(appPath, action); err != nil {
-		return nil, fmt.Errorf("failed to start compose stack: %w", err)
+		return nil, fmt.Errorf("Failed to start the containers: %w", err)
 	}
 
 	// Allow containers to initialize their internal services before running steps
@@ -299,13 +296,13 @@ func RunDelete(appPath string, keepData bool) error {
 			cmd += " -v"
 		}
 		if res := shell.ExecuteCommand(cmd); !res.Success {
-			return fmt.Errorf("failed to remove containers: %s", res.Output)
+			return fmt.Errorf("Failed to remove the containers: %w", res.Error)
 		}
 	}
 
 	if !keepData && appPath != "" && appPath != "/" {
 		if err := os.RemoveAll(appPath); err != nil {
-			return fmt.Errorf("failed to remove app directory: %w", err)
+			return errs.Wrap(err, "Failed to remove the app directory")
 		}
 	}
 	return nil

@@ -1,10 +1,12 @@
 package server
 
 import (
-	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
+	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -25,14 +27,14 @@ func AuthMiddleware() gin.HandlerFunc {
 
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header is required"})
+			errs.Fail(c, http.StatusUnauthorized, "Authorization header is required")
 			c.Abort()
 			return
 		}
 
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization header format"})
+			errs.Fail(c, http.StatusUnauthorized, "Invalid authorization header format")
 			c.Abort()
 			return
 		}
@@ -51,7 +53,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		if len(jwtSecret) == 0 {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Authentication secret is not configured"})
+			errs.RespondPublic(c, http.StatusInternalServerError, errs.New("Authentication secret is not configured"))
 			c.Abort()
 			return
 		}
@@ -61,7 +63,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		})
 
 		if err != nil || !token.Valid {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
+			errs.Fail(c, http.StatusUnauthorized, "Invalid token")
 			c.Abort()
 			return
 		}

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 )
 
 const defaultSocket = "/var/run/docker.sock"
@@ -68,7 +70,7 @@ func (c *Client) apiVersion(ctx context.Context) (string, error) {
 	_, _ = io.Copy(io.Discard, resp.Body)
 	version = resp.Header.Get("Api-Version")
 	if version == "" {
-		return "", errors.New("docker did not report its API version")
+		return "", errs.New("Docker did not report its API version")
 	}
 	c.mu.Lock()
 	c.version = version
@@ -81,7 +83,7 @@ func (c *Client) do(ctx context.Context, path string, query url.Values) (*http.R
 	u := url.URL{Scheme: "http", Host: "docker", Path: path, RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrap(err, "Failed to build the Docker API request")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -89,7 +91,7 @@ func (c *Client) do(ctx context.Context, path string, query url.Values) (*http.R
 		c.mu.Lock()
 		c.version = ""
 		c.mu.Unlock()
-		return nil, fmt.Errorf("docker is not reachable: %w", err)
+		return nil, errs.Wrap(err, "Docker is not reachable")
 	}
 	if resp.StatusCode == http.StatusOK {
 		return resp, nil
@@ -103,7 +105,8 @@ func (c *Client) do(ctx context.Context, path string, query url.Values) (*http.R
 		Message string `json:"message"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body)
-	return nil, fmt.Errorf("docker API %s: %s %s", path, resp.Status, body.Message)
+	// Docker's own message explains the failure, so it is the message for the user
+	return nil, errs.Newf("Docker answered %s for %s: %s", resp.Status, path, body.Message)
 }
 
 // get sends a request to a versioned endpoint.
@@ -122,9 +125,15 @@ func (c *Client) getJSON(ctx context.Context, path string, query url.Values, res
 	}
 	defer resp.Body.Close()
 	if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
-		return fmt.Errorf("docker API %s: %w", path, err)
+		return errs.Wrapf(err, "Failed to read Docker's answer for %s", path)
 	}
 	return nil
+}
+
+// failed names the operation in front of err. Unlike errs.Wrap it keeps the reason, such as
+// "Docker is not reachable", in the message for the user. errors.Is(err, ErrNotFound) still works.
+func failed(err error, format string, args ...any) error {
+	return fmt.Errorf(format+": %w", append(args, err)...)
 }
 
 func filters(f map[string][]string) url.Values {

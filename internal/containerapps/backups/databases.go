@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"bytes"
 	"context"
 	"errors"
@@ -151,16 +152,16 @@ func commandError(err error, output string) error {
 		output = "… " + output[len(output)-2000:]
 	}
 	if output == "" {
-		return err
+		return errs.Wrap(err, "The command failed")
 	}
-	return fmt.Errorf("%s (%w)", output, err)
+	return errs.Wrap(err, output) // the command's own words say what went wrong
 }
 
 // exportDatabase writes a database's contents to a file that only root can read.
 func exportDatabase(ctx context.Context, db database, file string) error {
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return err
+		return errs.Wrap(err, "Failed to create the database export file")
 	}
 	err = execInContainer(ctx, db.containerID, scripts[db.Engine].dump, nil, f)
 	if err = errors.Join(err, f.Close()); err != nil {

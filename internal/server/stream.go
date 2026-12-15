@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/live"
 
 	"github.com/gin-gonic/gin"
@@ -23,12 +24,12 @@ const (
 func Stream(c *gin.Context) {
 	topics := strings.Split(c.Query("topics"), ",")
 	if len(topics) > maxTopics {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Too many topics"})
+		errs.Fail(c, http.StatusBadRequest, "Too many topics")
 		return
 	}
 	subscription, err := live.Subscribe(topics)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 	defer subscription.Close()

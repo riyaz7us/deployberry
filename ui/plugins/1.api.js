@@ -17,10 +17,15 @@ export default defineNuxtPlugin({
           options.headers.set("Authorization", "Bearer " + token);
         }
       },
-      // Pages show errors themselves, using getError()
-      onResponseError({ response }) {
+      // Pages show the error message themselves, using getError(). Its cause and stack are only
+      // for developers.
+      onResponseError({ request, response }) {
         if (response.status === 401) {
           navigateTo("/login");
+        }
+        const { error, details } = response._data || {};
+        if (details) {
+          console.error(`${request}: ${error}`, details);
         }
       }
     });

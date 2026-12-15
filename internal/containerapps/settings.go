@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
 
@@ -146,7 +146,7 @@ func storedVars(app *repository.Application, containerApp *repository.ContainerA
 	if app.Variables != "" {
 		var saved map[string]string
 		if err := json.Unmarshal([]byte(app.Variables), &saved); err != nil {
-			return nil, fmt.Errorf("failed to read the app's variables: %w", err)
+			return nil, errs.Wrap(err, "Failed to read the app's variables")
 		}
 		for k, v := range saved {
 			vars[k] = v
@@ -162,7 +162,7 @@ func readEnvFile(appPath string) (map[string]string, error) {
 		return map[string]string{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to read .env file: %w", err)
+		return nil, errs.Wrap(err, "Failed to read the .env file")
 	}
 	vars := make(map[string]string)
 	for _, line := range strings.Split(string(data), "\n") {

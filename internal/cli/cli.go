@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/globals"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
@@ -458,7 +459,7 @@ func runExec() {
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to open %s", src)
 	}
 	defer in.Close()
 
@@ -466,7 +467,7 @@ func copyFile(src, dst string) error {
 	dir := filepath.Dir(dst)
 	tempFile, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
-		return err
+		return errs.Wrapf(err, "Failed to create a temporary file in %s", dir)
 	}
 	tempName := tempFile.Name()
 
@@ -475,23 +476,23 @@ func copyFile(src, dst string) error {
 
 	if _, err = io.Copy(tempFile, in); err != nil {
 		tempFile.Close()
-		return err
+		return errs.Wrapf(err, "Failed to copy %s", src)
 	}
 
 	// Sync to ensure data is written to disk
 	if err := tempFile.Sync(); err != nil {
 		tempFile.Close()
-		return err
+		return errs.Wrap(err, "Failed to write the copy to disk")
 	}
 	tempFile.Close()
 
 	// Ensure correct permissions (matching the original 0755)
 	if err := os.Chmod(tempName, 0755); err != nil {
-		return err
+		return errs.Wrap(err, "Failed to set the permissions of the copy")
 	}
 
 	// Atomically replace the old file with the new one
-	return os.Rename(tempName, dst)
+	return errs.Wrapf(os.Rename(tempName, dst), "Failed to replace %s", dst)
 }
 
 func wireBashrc(filePath, sourceCmd, owner, group string) {

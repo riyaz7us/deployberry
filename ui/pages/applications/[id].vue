@@ -414,11 +414,6 @@
 					<pre class="bg-base-100 border border-base-300 rounded p-2 text-xs font-mono text-base-content/90 whitespace-pre-wrap max-h-72 overflow-y-auto">{{ commandResult.output }}</pre>
 				</div>
 
-				<!-- Error Details Log -->
-				<div v-if="commandResult.details" class="mt-2">
-					<div class="text-[11px] font-semibold text-error/80 mb-1">Error Details:</div>
-					<pre class="bg-error/10 border border-error/20 rounded p-2 text-xs font-mono text-error whitespace-pre-wrap max-h-48 overflow-y-auto">{{ commandResult.details }}</pre>
-				</div>
 			</div>
 		</div>
 		
@@ -769,7 +764,7 @@ const republishWebConfig = async () => {
 		console.error('Failed to republish web configuration:', error)
 		snackbar.add({
 			type: "error",
-			text: error.data?.details || error.data?.error || error.message || "Failed to republish web configuration"
+			text: error.data?.error || error.message || "Failed to republish web configuration"
 		})
 	} finally {
 		webConfigLoading.value = false
@@ -797,7 +792,7 @@ const deleteApplication = async () => {
 		console.error('Failed to delete application:', error)
 		snackbar.add({
 			type: "error",
-			text: error.data?.details || error.data?.error || error.message || "Failed to delete application"
+			text: error.data?.error || error.message || "Failed to delete application"
 		})
 	} finally {
 		deleteLoading.value = false

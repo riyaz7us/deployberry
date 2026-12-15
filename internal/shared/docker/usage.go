@@ -39,7 +39,7 @@ func (c *Client) Usage(ctx context.Context, id string) (Usage, error) {
 	}
 	query := url.Values{"stream": {"false"}, "one-shot": {"true"}}
 	if err := c.getJSON(ctx, "/containers/"+url.PathEscape(id)+"/stats", query, &stats); err != nil {
-		return Usage{}, err
+		return Usage{}, failed(err, "Failed to read the resource usage of container %s", id)
 	}
 
 	memory := stats.MemoryStats.Usage

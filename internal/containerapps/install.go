@@ -3,7 +3,6 @@ package containerapps
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/riyaz7us/deployberry/internal/containerapps/manifest"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 	"github.com/riyaz7us/deployberry/internal/shared/shell"
 
@@ -165,35 +165,35 @@ func InstallHandler(c *gin.Context) {
 
 	var req InstallRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
 	req.Domain = strings.TrimSpace(req.Domain)
 	if req.Domain != "" && !domainRegex.MatchString(req.Domain) {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Invalid domain name format"})
+		errs.Fail(c, http.StatusBadRequest, "Invalid domain name format")
 		return
 	}
 
 	if !appNameRegex.MatchString(req.AppName) {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Invalid application name format"})
+		errs.Fail(c, http.StatusBadRequest, "Invalid application name format")
 		return
 	}
 
 	req.Image = strings.TrimSpace(req.Image)
 	if req.Image != "" && !imageRegex.MatchString(req.Image) {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Invalid Docker image name"})
+		errs.Fail(c, http.StatusBadRequest, "Invalid Docker image name")
 		return
 	}
 	volumePaths, err := cleanVolumePaths(req.Volumes)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
 	// 1. Verify Docker runtime
 	if err := InstallDocker(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Docker setup failed: %v", err)})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Docker setup failed: %w", err))
 		return
 	}
 
@@ -203,7 +203,7 @@ func InstallHandler(c *gin.Context) {
 		if req.Image != "" && req.ComposeTemplate == "" {
 			declared, err := imageVolumePaths(req.Image)
 			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+				errs.Respond(c, http.StatusBadRequest, err)
 				return
 			}
 			volumePaths = append(declared, volumePaths...)
@@ -212,7 +212,7 @@ func InstallHandler(c *gin.Context) {
 	} else {
 		m, err = FetchManifest(slug)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to load manifest: %v", err)})
+			errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to load manifest: %w", err))
 			return
 		}
 	}
@@ -229,21 +229,21 @@ func InstallHandler(c *gin.Context) {
 	}
 
 	if err := os.MkdirAll(appPath, 0755); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to create app directory: %v", err)})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to create app directory"))
 		return
 	}
 	setAppOwnership(appPath)
 
 	kept, err := keptSettings(appPath)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	// 5. Resolve Host Port
 	hostPort, err := resolveHostPort(req, inspection.DetectedPort)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Port allocation failed: %v", err)})
+		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Port allocation failed: %w", err))
 		return
 	}
 
@@ -269,7 +269,7 @@ func InstallHandler(c *gin.Context) {
 	}
 
 	if err := db.Create(app).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save app record: %v", err)})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to save app record"))
 		return
 	}
 
@@ -287,7 +287,7 @@ func InstallHandler(c *gin.Context) {
 	statusChanges.Notify() // a new app
 	if err := db.Create(containerApp).Error; err != nil {
 		endInstall(app, StatusFailed)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": fmt.Sprintf("Failed to save container metadata: %v", err)})
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to save container metadata"))
 		return
 	}
 
@@ -295,12 +295,12 @@ func InstallHandler(c *gin.Context) {
 	steps, err := RunLifecycle(m, m.ComposeTemplate, vars, inspection.PrimaryService, false)
 	if err != nil {
 		endInstall(app, StatusFailed)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error(), "steps": steps})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
 		return
 	}
 
 	if err := RefreshStatus(app); err != nil {
-		log.Printf("[status] %s: %v", app.Title, err)
+		errs.Log("[status] "+app.Title+":", err)
 		endInstall(app, StatusUnknown) // the watcher replaces it once docker can be reached
 	}
 	response := gin.H{"success": true, "message": "Installed successfully", "steps": steps}

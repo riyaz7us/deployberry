@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 )
 
 // linger is how long a topic is still collected after its last subscriber left. Moving between
@@ -113,7 +113,7 @@ func (h *Hub) topic(name string) (*topic, error) {
 	kind, arg, _ := strings.Cut(name, ":")
 	open, ok := h.openers[kind]
 	if !ok {
-		return nil, fmt.Errorf("unknown topic %q", name)
+		return nil, errs.Newf("Unknown topic %q", name)
 	}
 	source, err := open(arg)
 	if err != nil {
@@ -143,7 +143,7 @@ func (h *Hub) remove(t *topic) {
 func (h *Hub) publish(t *topic, value any) {
 	data, err := json.Marshal(value)
 	if err != nil {
-		log.Printf("[live] %s: %v", t.name, err)
+		errs.Log("[live]", errs.Wrapf(err, "Failed to encode the value of topic %s", t.name))
 		return
 	}
 	h.mu.Lock()

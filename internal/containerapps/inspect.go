@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/files"
 
 	"github.com/gin-gonic/gin"
@@ -51,13 +52,13 @@ func hasAnyFile(dir string, candidates []string) bool {
 func InspectGitHandler(c *gin.Context) {
 	var req InspectGitRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		errs.Respond(c, http.StatusBadRequest, err)
 		return
 	}
 
 	req.GitRepo = strings.TrimSpace(req.GitRepo)
 	if req.GitRepo == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Git repository URL is required"})
+		errs.Fail(c, http.StatusBadRequest, "Git repository URL is required")
 		return
 	}
 
@@ -66,7 +67,7 @@ func InspectGitHandler(c *gin.Context) {
 
 	tempDir, cleanup, err := files.GitCloneTemp(ctx, req.GitRepo, req.GitBranch)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": fmt.Sprintf("Failed to clone git repository: %v", err)})
+		errs.Respond(c, http.StatusBadRequest, fmt.Errorf("Failed to clone git repository: %w", err))
 		return
 	}
 	defer cleanup()

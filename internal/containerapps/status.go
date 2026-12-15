@@ -3,7 +3,6 @@ package containerapps
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"path/filepath"
 	"sort"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/riyaz7us/deployberry/internal/shared/docker"
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/live"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 )
@@ -233,7 +233,7 @@ func RefreshStatus(app *repository.Application) error {
 func storeStatus(app *repository.Application, status string) error {
 	// Only this column: the app may be changed elsewhere at the same time
 	if err := repository.GetDB().Model(&repository.Application{}).Where("id = ?", app.ID).UpdateColumn("status", status).Error; err != nil {
-		return fmt.Errorf("failed to store the app's status: %w", err)
+		return errs.Wrap(err, "Failed to store the app's status")
 	}
 	app.Status = status
 	return nil
@@ -246,7 +246,7 @@ func WatchStatus(ctx context.Context) {
 	if err := repository.GetDB().Model(&repository.Application{}).
 		Where("language = ? AND status = ?", "docker", StatusInstalling).
 		UpdateColumn("status", StatusFailed).Error; err != nil {
-		log.Printf("[status] Failed to end interrupted installations: %v", err)
+		errs.Log("[status]", errs.Wrap(err, "Failed to end interrupted installations"))
 	}
 
 	w := &statusWatcher{wake: make(chan struct{}, 1), dirty: make(map[uint]bool)}
@@ -346,7 +346,7 @@ func (w *statusWatcher) run(ctx context.Context) {
 			}
 		}
 		if err := w.check(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("[status] %v", err)
+			errs.Log("[status]", err)
 			w.retryAll()
 		}
 	}
@@ -366,7 +366,7 @@ func (w *statusWatcher) check(ctx context.Context) error {
 
 	var apps []repository.Application
 	if err := repository.GetDB().Where("language = ?", "docker").Find(&apps).Error; err != nil {
-		return fmt.Errorf("failed to load apps: %w", err)
+		return errs.Wrap(err, "Failed to load the apps")
 	}
 	// One notification for all changes of this check. Also without a new status, because the state of
 	// single containers may have changed.
@@ -385,7 +385,7 @@ func (w *statusWatcher) check(ctx context.Context) error {
 
 	var containerApps []repository.ContainerApp
 	if err := repository.GetDB().Find(&containerApps).Error; err != nil {
-		return fmt.Errorf("failed to load apps: %w", err)
+		return errs.Wrap(err, "Failed to load the container apps")
 	}
 	projects := make(map[uint]string, len(containerApps))
 	for _, ca := range containerApps {

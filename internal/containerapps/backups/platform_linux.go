@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"io/fs"
 	"syscall"
 )
@@ -17,7 +18,7 @@ func ownerOf(info fs.FileInfo) ownership {
 func freeSpace(path string) (uint64, error) {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err != nil {
-		return 0, err
+		return 0, errs.Wrap(err, "Failed to read the free disk space")
 	}
 	return stat.Bavail * uint64(stat.Bsize), nil
 }
