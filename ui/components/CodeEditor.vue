@@ -12,7 +12,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save'])
 
-const { $axiosApi } = useNuxtApp()
+const { $api } = useNuxtApp()
 
 const content = ref('')
 const fileName = ref('')
@@ -52,7 +52,7 @@ const getLanguage = (ext) => {
 
 const loadFile = async () => {
   try {
-    const response = await $axiosApi.post("/filemanager/read", {
+    const response = await $api.post("/filemanager/read", {
       path: props.filePath
     })
     content.value = response.data
@@ -86,7 +86,7 @@ const saveFile = async () => {
     formData.append('file', blob, fileName.value)
     formData.append('destination', props.filePath)
 
-    await $axiosApi.post("/files/upload", formData, {
+    await $api.post("/files/upload", formData, {
       headers: {
         "Content-Type": "multipart/form-data",
       },

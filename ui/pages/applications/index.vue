@@ -199,7 +199,7 @@ const filteredApplications = computed(() => {
 const loadApplications = async (silent = false) => {
 	if (!silent) loading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.get('/applications')
+		const response = await useNuxtApp().$api.get('/applications')
 		applications.value = response.data.data || []
 	} catch (error) {
 		console.error('Failed to load applications:', error)
@@ -224,7 +224,7 @@ const toggleAppStatus = async (app) => {
 	const action = isAppActive(app.status) ? 'stop' : 'start'
 
 	try {
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${app.id}/${action}`)
+		const response = await useNuxtApp().$api.post(`/applications/${app.id}/${action}`)
 		
 		if (response.data.success) {
 			// Update local status

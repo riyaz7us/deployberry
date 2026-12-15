@@ -92,7 +92,8 @@ func TestProjectNames(t *testing.T) {
 			t.Errorf("newProjectName(%q) = %q", name, got)
 		}
 	}
-	if newProjectName("shop") == newProjectName("shop") {
+	// The name ends in a random suffix, so that two apps with the same name get separate projects
+	if first, second := newProjectName("shop"), newProjectName("shop"); first == second {
 		t.Error("two apps with the same name share a project")
 	}
 }

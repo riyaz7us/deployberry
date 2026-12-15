@@ -244,7 +244,7 @@ const installCaddy = () => {
   actionType.value = 'install'
 
   useNuxtApp()
-    .$axiosApi.post('/caddy/install')
+    .$api.post('/caddy/install')
     .then((res) => {
       checkCaddyStatus()
       if (res.data.steps && res.data.steps.length > 0) {
@@ -261,7 +261,7 @@ const installCaddy = () => {
       }
     })
     .catch((error) => {
-      const errRes = useNuxtApp().$axiosApi.getError(error)
+      const errRes = useNuxtApp().$api.getError(error)
       executionResult.value = {
         success: false,
         message: errRes.message || 'Failed to install Caddy',
@@ -288,7 +288,7 @@ const statusIndicatorClass = computed(() => {
 
 const loadConfigs = () => {
   useNuxtApp()
-    .$axiosApi.get('/webconfigs')
+    .$api.get('/webconfigs')
     .then((res) => {
       if (res.data.success) {
         // Filter only caddy configs or create from webconfigs
@@ -302,7 +302,7 @@ const loadConfigs = () => {
 
 const checkCaddyStatus = () => {
   useNuxtApp()
-    .$axiosApi.get('/caddy/status')
+    .$api.get('/caddy/status')
     .then((res) => {
       if (res.data.success) {
         caddyStatus.value = res.data
@@ -325,7 +325,7 @@ const controlCaddy = (action) => {
   actionType.value = action
 
   useNuxtApp()
-    .$axiosApi.post(`/caddy/${action}`)
+    .$api.post(`/caddy/${action}`)
     .then(() => {
       checkCaddyStatus()
       snackbar.add({
@@ -337,7 +337,7 @@ const controlCaddy = (action) => {
       console.error(`Error during caddy ${action}:`, error)
       snackbar.add({
         type: "error",
-        text: `Error during caddy ${action}: ${useNuxtApp().$axiosApi.getError(error).error}`
+        text: `Error during caddy ${action}: ${useNuxtApp().$api.getError(error).error}`
       })
     })
     .finally(() => {
@@ -360,7 +360,7 @@ const createConfig = () => {
   }
 
   useNuxtApp()
-    .$axiosApi.post('/webconfigs', configData)
+    .$api.post('/webconfigs', configData)
     .then((res) => {
       if (res.data.warning) snackbar.add({ type: "warning", text: res.data.warning })
       showCreateConfig.value = false
@@ -377,7 +377,7 @@ const deleteConfig = (config) => {
   if (!confirm(`Are you sure you want to delete the configuration for ${config.domain}?`)) return
 
   useNuxtApp()
-    .$axiosApi.delete(`/webconfigs/${config.domain}`)
+    .$api.delete(`/webconfigs/${config.domain}`)
     .then(() => {
       loadConfigs()
     })

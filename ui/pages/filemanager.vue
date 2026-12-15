@@ -140,7 +140,7 @@ const breadcrumbs = ref([]);
 const showEditor = ref(false);
 const editingFilePath = ref(null);
 
-const { $axiosApi } = useNuxtApp();
+const { $api } = useNuxtApp();
 
 const isEditableFile = (fileName) => {
   if (!fileName) return false;
@@ -169,7 +169,7 @@ watch(()=>{return curPath.value},()=>{loadFiles()});
 
 const loadFiles = async () => {
   try {
-    const response = await $axiosApi.get("/files?path="+curPath.value);
+    const response = await $api.get("/files?path="+curPath.value);
     files.value = response.data;
     updateBreadcrumbs();
   } catch (error) {
@@ -207,7 +207,7 @@ const uploadFile = async (event) => {
   formData.append("destination", curPath.value + "/" + file.name);
 
   try {
-    await $axiosApi.post("/files/upload", formData, {
+    await $api.post("/files/upload", formData, {
       headers: {
         "Content-Type": "multipart/form-data",
       },
@@ -224,7 +224,7 @@ const deleteFile = async (file) => {
   if (!confirm("Are you sure you want to delete this item?")) return;
 
   try {
-    await $axiosApi.post("/files/delete", {
+    await $api.post("/files/delete", {
       path: file.path,
     });
     await loadFiles();
@@ -237,7 +237,7 @@ const createFolder = async () => {
   if (!newFolderName.value) return;
 
   try {
-    await $axiosApi.post("/files/mkdir", {
+    await $api.post("/files/mkdir", {
       path: curPath.value + "/" + newFolderName.value,
     });
     newFolderName.value = "";
@@ -252,7 +252,7 @@ const renameFile = async () => {
   if (!newFileName.value || !selectedFile.value) return;
 
   try {
-    await $axiosApi.post("/files/rename", {
+    await $api.post("/files/rename", {
       old_path: selectedFile.value.path,
       new_name: newFileName.value,
     });
@@ -267,7 +267,7 @@ const renameFile = async () => {
 
 const downloadFile = async (file) => {
   try {
-    const response = await $axiosApi.post("/filemanager/download", {
+    const response = await $api.post("/filemanager/download", {
       path: file.path
     }, {
       responseType: 'blob'

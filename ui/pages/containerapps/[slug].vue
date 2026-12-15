@@ -537,7 +537,7 @@ const loadManifestRequirements = async () => {
   try {
     loading.value = true;
     error.value = '';
-    const res = await useNuxtApp().$axiosApi.get(`/containerapps/registry/${slug}/requirements`);
+    const res = await useNuxtApp().$api.get(`/containerapps/registry/${slug}/requirements`);
     if (res.data?.success) {
       requirements.value = res.data;
 
@@ -571,7 +571,7 @@ const inspectGitRepo = async () => {
     gitInspectError.value = '';
     gitInspectResult.value = null;
 
-    const res = await useNuxtApp().$axiosApi.post('/containerapps/inspect-git', {
+    const res = await useNuxtApp().$api.post('/containerapps/inspect-git', {
       gitRepo: installForm.value.gitRepo,
       gitBranch: installForm.value.gitBranch
     });
@@ -679,7 +679,7 @@ const launchDeployment = async () => {
       volumes: usesSingleContainer.value ? volumesText.value.split('\n').map(v => v.trim()).filter(Boolean) : []
     };
 
-    const response = await useNuxtApp().$axiosApi.post(`/containerapps/registry/${slug}/install`, payload);
+    const response = await useNuxtApp().$api.post(`/containerapps/registry/${slug}/install`, payload);
 
     if (response.data.success) {
       deployStatus.value = 'success';
@@ -692,7 +692,7 @@ const launchDeployment = async () => {
     }
   } catch (err) {
     deployStatus.value = 'error';
-    const errRes = useNuxtApp().$axiosApi.getError(err);
+    const errRes = useNuxtApp().$api.getError(err);
     stepsLogs.value = errRes.steps.length ? errRes.steps : [{ name: "API run", error: errRes.error || errRes.message || "Connection refused" }];
   } finally {
     deploying.value = false;

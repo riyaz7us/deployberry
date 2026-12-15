@@ -521,7 +521,7 @@ const loadApplication = async () => {
 
 	loading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.get(`/applications/${appId}`)
+		const response = await useNuxtApp().$api.get(`/applications/${appId}`)
 		application.value = response.data.data
 		commands.value = response.data.commands || null
 	} catch (error) {
@@ -541,7 +541,7 @@ const loadEditableFiles = async () => {
 
 	filesLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/files`)
+		const response = await useNuxtApp().$api.get(`/applications/${application.value.id}/files`)
 		editableFiles.value = response.data.files || []
 	} catch (error) {
 		console.error('Failed to load editable files:', error)
@@ -565,7 +565,7 @@ const openFileEditor = async (file) => {
 	const fullPath = `${application.value.path}/${file.path}`
 	
 	try {
-		const response = await useNuxtApp().$axiosApi.post('/filemanager/read', {
+		const response = await useNuxtApp().$api.post('/filemanager/read', {
 			path: fullPath
 		})
 		fileContent.value = response.data || ''
@@ -589,7 +589,7 @@ const saveFile = async () => {
 	const fullPath = `${application.value.path}/${currentFile.value.path}`
 	
 	try {
-		const response = await useNuxtApp().$axiosApi.post('/filemanager/write', {
+		const response = await useNuxtApp().$api.post('/filemanager/write', {
 			path: fullPath,
 			content: fileContent.value
 		})
@@ -636,7 +636,7 @@ const backupRunning = computed(() => startingBackup.value ||
 const startBackup = async () => {
 	startingBackup.value = true
 	try {
-		await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/backups`, { stop_app: stopForBackup.value })
+		await useNuxtApp().$api.post(`/applications/${application.value.id}/backups`, { stop_app: stopForBackup.value })
 	} catch (error) {
 		snackbar.add({ type: "error", text: error.data?.error || error.message })
 	} finally {
@@ -650,7 +650,7 @@ const loadLogs = async () => {
 
 	logsLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.get(`/applications/${application.value.id}/logs`, { params: { lines: 50 } })
+		const response = await useNuxtApp().$api.get(`/applications/${application.value.id}/logs`, { params: { lines: 50 } })
 		logs.value = response.data.logs ? response.data.logs.split('\n') : []
 	} catch (error) {
 		console.error('Failed to load logs:', error)
@@ -671,7 +671,7 @@ const toggleAppStatus = async () => {
 	const action = isAppActive(application.value.status) ? 'stop' : 'start'
 
 	try {
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/${action}`)
+		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/${action}`)
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
@@ -698,7 +698,7 @@ const restartApp = async () => {
 
 	statusLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/restart`)
+		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/restart`)
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
@@ -725,7 +725,7 @@ const updateApp = async () => {
 
 	updateLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/update`)
+		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/update`)
 		
 		if (response.data.success) {
 			application.value.status = response.data.status
@@ -755,7 +755,7 @@ const republishWebConfig = async () => {
 
 	webConfigLoading.value = true
 	try {
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/republish-webconfig`)
+		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/republish-webconfig`)
 		
 		if (response.data.success) {
 			snackbar.add({
@@ -782,7 +782,7 @@ const deleteApplication = async () => {
 	deleteLoading.value = true
 	try {
 		const params = deleteKeepData.value ? { keep_data: 'true' } : {}
-		const response = await useNuxtApp().$axiosApi.delete(`/applications/${application.value.id}`, { params })
+		const response = await useNuxtApp().$api.delete(`/applications/${application.value.id}`, { params })
 		
 		if (response.data.success) {
 			snackbar.add({
@@ -848,7 +848,7 @@ const runCommandExecution = async () => {
 			command: currentCommand.value.key,
 			args: commandArgsMap.value
 		}
-		const response = await useNuxtApp().$axiosApi.post(`/applications/${application.value.id}/command`, payload)
+		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/command`, payload)
 		commandResult.value = response.data
 
 		if (response.data.success) {

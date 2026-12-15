@@ -129,7 +129,7 @@ const favourites = ref([]);
 
 const loadFavourites = async () => {
   try {
-    const res = await useNuxtApp().$axiosApi.get("/containerapps/registry");
+    const res = await useNuxtApp().$api.get("/containerapps/registry");
     favourites.value = (res.data?.apps || []).slice(0, 5);
   } catch (e) {
     favourites.value = [];

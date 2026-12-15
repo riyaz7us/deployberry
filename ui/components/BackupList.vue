@@ -86,7 +86,7 @@ defineProps({
 	showApp: { type: Boolean, default: false },
 })
 
-const { $axiosApi, $apiUrl } = useNuxtApp()
+const { $api, $apiUrl } = useNuxtApp()
 const snackbar = useSnackbar()
 const restoring = ref(null)
 const deleting = ref(null)
@@ -109,24 +109,24 @@ const request = async (call) => {
 	try {
 		return (await call()).data
 	} catch (error) {
-		snackbar.add({ type: 'error', text: $axiosApi.getError(error).error })
+		snackbar.add({ type: 'error', text: $api.getError(error).error })
 	}
 }
 
 const restore = () => {
 	const b = restoring.value
 	restoring.value = null
-	return request(() => $axiosApi.post(`/backups/${b.id}/restore`, { safety_backup: safetyBackup.value }))
+	return request(() => $api.post(`/backups/${b.id}/restore`, { safety_backup: safetyBackup.value }))
 }
 const remove = () => {
 	const b = deleting.value
 	deleting.value = null
-	return request(() => $axiosApi.delete(`/backups/${b.id}`))
+	return request(() => $api.delete(`/backups/${b.id}`))
 }
-const upload = (b) => request(() => $axiosApi.post(`/backups/${b.id}/upload`))
+const upload = (b) => request(() => $api.post(`/backups/${b.id}/upload`))
 
 const download = async (b) => {
-	const result = await request(() => $axiosApi.post(`/backups/${b.id}/download`))
+	const result = await request(() => $api.post(`/backups/${b.id}/download`))
 	if (result?.url) window.location.href = new URL(result.url, $apiUrl).href
 }
 </script>

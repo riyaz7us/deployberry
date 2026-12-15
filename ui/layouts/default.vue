@@ -19,7 +19,6 @@
           @click="useNuxtApp().$logout()" />
       </div>
     </header>
-    <NuxtSnackbar />
     <div class="flex flex-col lg:grid lg:grid-cols-12 min-h-[calc(100vh-60px)]">
       <!-- Sidebar Desktop -->
       <div class="hidden lg:block lg:col-span-2 border-r border-base-200 bg-base-100/50 backdrop-blur-sm">
@@ -73,82 +72,28 @@
 </template>
 <script setup>
 const route = useRoute();
-const home = ref(false);
+const home = computed(() => route.path == "/");
 // Defined in app.config.ts, where layers can add entries
 const navLinks = [...useAppConfig().nav].sort((a, b) => a.order - b.order);
 const navdrawer = ref(false);
-const nextColor = ref(0);
-watch(
-  () => route.path,
-  () => {
-    if (route.path == "/") {
-      home.value = true;
-    } else {
-      home.value = false;
-    }
-  }
-);
 
-const colors = ref(["night", "luxury", "sunset", "dracula", "silk", "lemonade", "cupcake"]);
+// DaisyUI themes that the palette button cycles through; the first is the default
+const themes = ["night", "luxury", "sunset", "dracula", "silk", "lemonade", "cupcake"];
+const themeIndex = ref(0);
+
+function applyTheme(index) {
+  themeIndex.value = index;
+  document.documentElement.setAttribute("data-theme", themes[index]);
+}
 
 function changeColor() {
-  // Cycle to next theme
-  nextColor.value = (nextColor.value + 1) % colors.value.length;
-  const themeName = colors.value[nextColor.value];
-
-  // Set DaisyUI theme
-  document.documentElement.setAttribute("data-theme", themeName);
-
-  // Save to localStorage
-  if (process.client) {
-    localStorage.setItem("daisyui-theme", themeName);
-    localStorage.setItem("theme-index", nextColor.value.toString());
-  }
-
-  console.log("Switched to theme:", themeName, "at index:", nextColor.value);
+  applyTheme((themeIndex.value + 1) % themes.length);
+  localStorage.setItem("daisyui-theme", themes[themeIndex.value]);
 }
 
 onMounted(() => {
-  if (route.path == "/") {
-    home.value = true;
-  }
-
-  // Load saved theme or set default
-  if (process.client) {
-    const savedTheme = localStorage.getItem("daisyui-theme");
-    const savedIndex = localStorage.getItem("theme-index");
-
-    if (savedTheme && colors.value.includes(savedTheme)) {
-      const themeIndex = colors.value.indexOf(savedTheme);
-      nextColor.value = themeIndex;
-      document.documentElement.setAttribute("data-theme", savedTheme);
-      console.log("Loaded saved theme:", savedTheme);
-    } else {
-      // Set default theme (first one)
-      const defaultTheme = colors.value[0];
-      document.documentElement.setAttribute("data-theme", defaultTheme);
-      console.log("Set default theme:", defaultTheme);
-    }
-  }
+  applyTheme(Math.max(themes.indexOf(localStorage.getItem("daisyui-theme")), 0));
 });
-async function addUser() {
-  await this.$api.post("/register", regData).then(
-    (res) => {
-      //console.log("🚀 addUser ~ res:", res);
-    },
-    (err) => {
-      //console.log("🚀 addUser ~ err:", err);
-    }
-  );
-  // Handle response...
-}
-async function checkLogin() {
-  if (useAuthStore().$state.user) {
-    navigateTo("/account");
-  } else {
-    useNuxtApp().$bus.$emit("loginDialog", true);
-  }
-}
 
 function goBack() {
   useRouter().back();
@@ -174,37 +119,4 @@ function goBack() {
   }
 }
 
-.register .m-dialog-layout {
-  background: #000000cc;
-  backdrop-filter: blur(5px);
-}
-
-.navbarBg {
-  background: #006b52aa !important;
-  /*background: linear-gradient(120deg, #ebb30bdd 10%, #e5b804aa) !important;*/
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-}
-
-.menuBtn {
-  padding: 2px 5px;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  backdrop-filter: blur(2px);
-  font-weight: bold;
-  color: white;
-}
-
-.menuBtn:hover {
-  color: white !important;
-  background: var(--primary-900);
-}
-
-.navbar {
-  background: #ffffff00;
-  width: 100%;
-  padding: 12px;
-  z-index: 777;
-}
 </style>

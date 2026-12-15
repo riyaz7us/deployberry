@@ -69,7 +69,7 @@
 
 <script setup>
 useHead({ title: 'Backups' })
-const { $axiosApi } = useNuxtApp()
+const { $api } = useNuxtApp()
 const snackbar = useSnackbar()
 
 const backups = ref(null)
@@ -92,24 +92,24 @@ const fields = [
 ]
 
 const load = async () => {
-	const { data } = await $axiosApi.get('/backups/settings')
+	const { data } = await $api.get('/backups/settings')
 	form.value = data.data
 	hasSecretKey.value = data.has_secret_key
 }
 
 const loadSchedules = async () => {
-	schedules.value = (await $axiosApi.get('/backups/schedules')).data.data
+	schedules.value = (await $api.get('/backups/schedules')).data.data
 }
 
 const save = async () => {
 	saving.value = true
 	error.value = ''
 	try {
-		await $axiosApi.put('/backups/settings', form.value)
+		await $api.put('/backups/settings', form.value)
 		snackbar.add({ type: 'success', text: 'Backup settings saved' })
 		await load()
 	} catch (e) {
-		error.value = $axiosApi.getError(e).error
+		error.value = $api.getError(e).error
 	} finally {
 		saving.value = false
 	}
@@ -117,13 +117,13 @@ const save = async () => {
 
 const showKey = async () => {
 	try {
-		recoveryKey.value = (await $axiosApi.get('/backups/recovery-key')).data.key
+		recoveryKey.value = (await $api.get('/backups/recovery-key')).data.key
 	} catch (e) {
-		snackbar.add({ type: 'error', text: $axiosApi.getError(e).error })
+		snackbar.add({ type: 'error', text: $api.getError(e).error })
 	}
 }
 
 onMounted(() => {
-	Promise.all([load(), loadSchedules()]).catch((e) => { snackbar.add({ type: 'error', text: $axiosApi.getError(e).error }) })
+	Promise.all([load(), loadSchedules()]).catch((e) => { snackbar.add({ type: 'error', text: $api.getError(e).error }) })
 })
 </script>
