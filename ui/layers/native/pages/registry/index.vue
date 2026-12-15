@@ -6,7 +6,7 @@
         <Icon size="40" :name="app.icon||'mdi:application'" class="flex-shrink-0 text-primary" />
         <div class="min-w-0">
             <h2 class="font-bold text-base-content text-base truncate">{{ app.name }}</h2>
-            <p class="text-xs text-base-content/60 mt-1 line-clamp-2">{{ app.description }}</p>
+            <p class="text-xs text-base-content/70 mt-1 line-clamp-2">{{ app.description }}</p>
         </div>
       </nuxt-link>
     </div>

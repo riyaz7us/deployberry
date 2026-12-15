@@ -41,7 +41,7 @@
               :disabled="loadingVersions">Uninstall</button>
             <div class="space-y-1">
               <div v-for="(version, key) in hardCheckResults" :key="key" class="flex justify-between text-sm">
-                <span class="text-base-content/60">{{ key }}:</span>
+                <span class="text-base-content/70">{{ key }}:</span>
                 <span class="font-mono text-base-content/80">{{ version || "Not found" }}</span>
               </div>
             </div>
@@ -56,7 +56,7 @@
               <span class="ml-2 text-base-content">Loading versions...</span>
             </div>
 
-            <div v-else-if="versionEntries.length === 0" class="text-center py-4 text-base-content/60">No versions
+            <div v-else-if="versionEntries.length === 0" class="text-center py-4 text-base-content/70">No versions
               available</div>
             <div v-for="e in versionEntries" :key="e.version" class="border border-base-300 rounded p-3 bg-base-200">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">

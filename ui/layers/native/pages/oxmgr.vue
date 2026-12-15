@@ -8,7 +8,7 @@
           </div>
           <div>
             <h1 class="text-xl font-bold text-base-content">Process Manager (Oxmgr)</h1>
-            <p class="text-xs text-base-content/60">Runs and supervises your applications</p>
+            <p class="text-xs text-base-content/70">Runs and supervises your applications</p>
           </div>
         </div>
 
@@ -83,7 +83,7 @@
           <!-- Loading state -->
           <div v-if="loading && processes.length === 0" class="flex flex-col items-center justify-center py-12 bg-base-200 rounded-xl border border-base-300">
             <Icon name="fluent:spinner-ios-20-filled" size="32" class="animate-spin text-primary" />
-            <span class="mt-3 text-sm text-base-content/60 font-medium">Loading Oxmgr processes...</span>
+            <span class="mt-3 text-sm text-base-content/70 font-medium">Loading Oxmgr processes...</span>
           </div>
 
           <!-- Empty state -->

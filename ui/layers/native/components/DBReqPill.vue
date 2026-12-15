@@ -31,7 +31,7 @@
       </select>
 
       <!-- Version Info for Selected DB -->
-      <div v-if="selectedOption" class="text-xs text-base-content/60">
+      <div v-if="selectedOption" class="text-xs text-base-content/70">
         <div v-if="selectedOption.version">v{{ selectedOption.version }}</div>
         <div v-else>Not installed</div>
         <div v-if="!selectedOption.available && selectedOption.required">Minimum: v{{ selectedOption.required }}</div>

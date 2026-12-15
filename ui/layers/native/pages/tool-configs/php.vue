@@ -2,7 +2,7 @@
   <div class="px-6 py-4 space-y-8">
     <div class="space-y-2">
       <h1 class="text-xl font-semibold text-base-content">PHP Configuration</h1>
-      <p class="text-base-content/60">Manage PHP settings, extensions, and php.ini configuration</p>
+      <p class="text-base-content/70">Manage PHP settings, extensions, and php.ini configuration</p>
     </div>
 
     <!-- Loading State -->
@@ -44,15 +44,15 @@
           <h3 class="text-sm font-semibold text-base-content/70 mb-2">Memory & Execution</h3>
           <div class="space-y-1 text-sm">
             <div class="flex justify-between">
-              <span class="text-base-content/60">Memory Limit:</span>
+              <span class="text-base-content/70">Memory Limit:</span>
               <span class="text-base-content">{{ config.memory_limit || 'Not set' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Max Execution:</span>
+              <span class="text-base-content/70">Max Execution:</span>
               <span class="text-base-content">{{ config.max_execution_time || 'Not set' }}s</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Max Input Time:</span>
+              <span class="text-base-content/70">Max Input Time:</span>
               <span class="text-base-content">{{ config.max_input_time || 'Not set' }}s</span>
             </div>
           </div>
@@ -62,15 +62,15 @@
           <h3 class="text-sm font-semibold text-base-content/70 mb-2">Upload Settings</h3>
           <div class="space-y-1 text-sm">
             <div class="flex justify-between">
-              <span class="text-base-content/60">Post Max Size:</span>
+              <span class="text-base-content/70">Post Max Size:</span>
               <span class="text-base-content">{{ config.post_max_size || 'Not set' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Upload Max:</span>
+              <span class="text-base-content/70">Upload Max:</span>
               <span class="text-base-content">{{ config.upload_max_filesize || 'Not set' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Max Files:</span>
+              <span class="text-base-content/70">Max Files:</span>
               <span class="text-base-content">{{ config.max_file_uploads || 'Not set' }}</span>
             </div>
           </div>
@@ -80,15 +80,15 @@
           <h3 class="text-sm font-semibold text-base-content/70 mb-2">Error Handling</h3>
           <div class="space-y-1 text-sm">
             <div class="flex justify-between">
-              <span class="text-base-content/60">Display Errors:</span>
+              <span class="text-base-content/70">Display Errors:</span>
               <span class="text-base-content">{{ config.display_errors || 'Not set' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Log Errors:</span>
+              <span class="text-base-content/70">Log Errors:</span>
               <span class="text-base-content">{{ config.log_errors || 'Not set' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-base-content/60">Error Reporting:</span>
+              <span class="text-base-content/70">Error Reporting:</span>
               <span class="text-base-content">{{ config.error_reporting || 'Not set' }}</span>
             </div>
           </div>
@@ -104,7 +104,7 @@
             {{ extension }}
           </span>
         </div>
-        <div class="mt-3 text-sm text-base-content/60">
+        <div class="mt-3 text-sm text-base-content/70">
           {{ enabledExtensionsCount }} extensions loaded
         </div>
       </div>
@@ -178,7 +178,7 @@
             <h3 class="text-sm font-semibold text-base-content/70">Error Handling</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs text-base-content/60 mb-1">Display Errors</label>
+                <label class="block text-xs text-base-content/70 mb-1">Display Errors</label>
                 <select v-model="editConfig.display_errors" 
                   class="w-full px-3 py-2 bg-base-200 border border-base-300 rounded text-base-content text-sm">
                   <option value="Off">Off</option>
@@ -186,7 +186,7 @@
                 </select>
               </div>
               <div>
-                <label class="block text-xs text-base-content/60 mb-1">Log Errors</label>
+                <label class="block text-xs text-base-content/70 mb-1">Log Errors</label>
                 <select v-model="editConfig.log_errors" 
                   class="w-full px-3 py-2 bg-base-200 border border-base-300 rounded text-base-content text-sm">
                   <option value="Off">Off</option>
@@ -194,7 +194,7 @@
                 </select>
               </div>
               <div class="md:col-span-2">
-                <label class="block text-xs text-base-content/60 mb-1">Error Reporting</label>
+                <label class="block text-xs text-base-content/70 mb-1">Error Reporting</label>
                 <select v-model="editConfig.error_reporting" 
                   class="w-full px-3 py-2 bg-base-200 border border-base-300 rounded text-base-content text-sm">
                   <option value="E_ALL">E_ALL (All errors and warnings)</option>
@@ -271,7 +271,7 @@
           </div>
         </div>
 
-        <div class="text-xs text-base-content/60">
+        <div class="text-xs text-base-content/70">
           Note: Extension changes require restarting your web server to take effect.
         </div>
 

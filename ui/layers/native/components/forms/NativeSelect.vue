@@ -23,7 +23,7 @@
       </option>
     </select>
     <label v-if="helper" class="label">
-      <span class="label-text-alt text-base-content/60">{{ helper }}</span>
+      <span class="label-text-alt text-base-content/70">{{ helper }}</span>
     </label>
     <label v-if="error" class="label">
       <span class="label-text-alt text-error">{{ error }}</span>

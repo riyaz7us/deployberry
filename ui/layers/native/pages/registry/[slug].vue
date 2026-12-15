@@ -7,7 +7,7 @@
           <Icon :name="requirements?.icon || 'mdi:package-variant'" size="48" class="text-primary" />
           <h1 class="text-3xl font-bold text-base-content">{{ requirements.app || slug }} Installation</h1>
         </div>
-        <p class="text-base-content/60">Set up your application with automatic dependency management</p>
+        <p class="text-base-content/70">Set up your application with automatic dependency management</p>
       </div>
 
       <!-- Loading State -->
@@ -25,7 +25,7 @@
       <div v-else-if="step === 1" class="card p-8">
         <div class="mb-6">
           <h2 class="text-xl font-semibold text-base-content mb-2">System Requirements</h2>
-          <p class="text-base-content/60">Checking and installing required dependencies for {{ requirements.app || slug }}</p>
+          <p class="text-base-content/70">Checking and installing required dependencies for {{ requirements.app || slug }}</p>
         </div>
 
         <!-- Requirements Grid -->
@@ -88,7 +88,7 @@
       <div v-else-if="step === 2" class="card p-8">
         <div class="mb-6">
           <h2 class="text-xl font-semibold text-base-content mb-2">Application Configuration</h2>
-          <p class="text-base-content/60">Configure your {{ requirements.app || slug }} installation details</p>
+          <p class="text-base-content/70">Configure your {{ requirements.app || slug }} installation details</p>
         </div>
 
         <form @submit.prevent="goToInstallation" class="space-y-6">
@@ -132,7 +132,7 @@
             
             <div class="mb-4">
               <h3 class="text-lg font-medium text-base-content mb-2">Application Variables</h3>
-              <p class="text-base-content/60 text-sm">Configure required variables for {{ requirements.app || slug }}</p>
+              <p class="text-base-content/70 text-sm">Configure required variables for {{ requirements.app || slug }}</p>
             </div>
             
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -175,7 +175,7 @@
       <div v-else-if="step === 3" class="card p-8">
         <div class="mb-6">
           <h2 class="text-xl font-semibold text-base-content mb-2">Installation Summary</h2>
-          <p class="text-base-content/60">Review your configuration and install {{ requirements.app || slug }}</p>
+          <p class="text-base-content/70">Review your configuration and install {{ requirements.app || slug }}</p>
         </div>
 
         <!-- Configuration Summary -->

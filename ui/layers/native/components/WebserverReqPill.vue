@@ -19,7 +19,7 @@
     </div>
 
     <!-- Description -->
-    <div class="text-xs text-base-content/60 mb-3">
+    <div class="text-xs text-base-content/70 mb-3">
       <div v-if="webserver?.available">
         Web server ({{ activeServerName }}) is ready to route traffic.
       </div>

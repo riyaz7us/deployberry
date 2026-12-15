@@ -76,7 +76,7 @@
              :key="cron"
              class="grid grid-cols-2 gap-4 p-4 border-b border-base-300 hover:bg-base-300">
           <div class="flex items-center">
-            <Icon name="mdi:clock" class="mr-3 text-base-content/60" />
+            <Icon name="mdi:clock" class="mr-3 text-base-content/70" />
             <span>{{ cron }}</span>
           </div>
           <div class="flex space-x-2">

@@ -121,7 +121,7 @@
             <span class="sm:hidden font-semibold block mb-1">Database Access: </span>
             <div v-for="grant in user.grants" :key="grant.database" class="bg-base-300/30 p-1 px-2 rounded mb-1 last:mb-0">
               <span class="font-medium text-base-content">{{ grant.database }}:</span>
-              <span class="text-base-content/60 ml-1 text-xs">{{ grant.privileges.join(', ') }}</span>
+              <span class="text-base-content/70 ml-1 text-xs">{{ grant.privileges.join(', ') }}</span>
             </div>
           </div>
           <div class="col-span-12 sm:col-span-3 flex sm:justify-end gap-3 border-t border-base-300/30 pt-3 sm:pt-0 sm:border-t-0 flex-wrap">

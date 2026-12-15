@@ -4,7 +4,7 @@
       <input type="checkbox" v-model="isExpanded" /> 
       <div class="collapse-title text-lg font-medium">
         Deployment Configuration
-        <span class="text-sm font-normal text-base-content/60 block mt-1">Configure source code deployment options</span>
+        <span class="text-sm font-normal text-base-content/70 block mt-1">Configure source code deployment options</span>
       </div>
       <div class="collapse-content">
         <div class="space-y-6 pt-4 border-t border-base-200">
@@ -24,7 +24,7 @@
       <div class="lg:col-span-2">
         <h3 class="text-lg font-medium text-base-content mb-4">Git Repository Configuration</h3>
         <div class="bg-base-200/50 border border-base-300 rounded-lg p-4">
-          <p class="text-base-content/60 text-sm mb-4">
+          <p class="text-base-content/70 text-sm mb-4">
             Enter your Git repository URL to clone your application.
             <SSHKeyManager />
           </p>
@@ -59,7 +59,7 @@
       <div class="lg:col-span-2">
         <h3 class="text-lg font-medium text-base-content mb-4">Upload Application</h3>
         <div class="bg-base-200/50 border border-base-300 rounded-lg p-4">
-          <p class="text-base-content/60 text-sm mb-4">
+          <p class="text-base-content/70 text-sm mb-4">
             Upload your application files or a zip archive.
           </p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -83,7 +83,7 @@
       <div class="lg:col-span-2">
         <h3 class="text-lg font-medium text-base-content mb-4">Manual Path</h3>
         <div class="bg-base-200/50 border border-base-300 rounded-lg p-4">
-          <p class="text-base-content/60 text-sm mb-4">
+          <p class="text-base-content/70 text-sm mb-4">
             Use an existing project from a local path on the server.
           </p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -30,7 +30,7 @@
     <!-- Tab Content -->
     <div class="min-h-[400px]">
       <slot :name="`tab-${activeTab}`">
-        <div class="text-center py-8 text-base-content/60">
+        <div class="text-center py-8 text-base-content/70">
           <Icon name="mdi:file-document-outline" size="48" class="mx-auto mb-4 opacity-50" />
           <p>Content for {{ tabs[activeTab]?.title || 'this tab' }} will be displayed here</p>
         </div>

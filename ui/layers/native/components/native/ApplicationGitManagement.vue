@@ -66,8 +66,8 @@
     <!-- Not a Git Repository -->
     <div v-else class="mb-6 p-4 bg-base-100 border border-base-300 rounded-lg">
       <div class="flex items-center gap-2">
-        <Icon name="mdi:git" class="text-base-content/60" size="20" />
-        <span class="text-base-content/60">This application is not under version control</span>
+        <Icon name="mdi:git" class="text-base-content/70" size="20" />
+        <span class="text-base-content/70">This application is not under version control</span>
       </div>
       <div class="mt-3">
         <NativeButton

@@ -17,7 +17,7 @@
     </div>
 
     <!-- Version Info -->
-    <div class="text-xs text-base-content/60 mb-3">
+    <div class="text-xs text-base-content/70 mb-3">
       <div v-if="runtime.version">v{{ runtime.version }}</div>
       <div v-else>Not installed</div>
       <div v-if="!runtime.available && runtime.required">Minimum: v{{ runtime.required }}</div>

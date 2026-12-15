@@ -15,11 +15,11 @@
         <Icon 
           :name="option.icon || (modelValue === option.value ? 'mdi:circle' : 'mdi:circle-outline')" 
           size="24" 
-          :class="option.iconColor || (modelValue === option.value ? 'text-primary' : 'text-base-content/60')" 
+          :class="option.iconColor || (modelValue === option.value ? 'text-primary' : 'text-base-content/70')" 
         />
         <span class="text-base-content font-medium">{{ option.label }}</span>
       </div>
-      <p class="text-base-content/60 text-sm">{{ option.description }}</p>
+      <p class="text-base-content/70 text-sm">{{ option.description }}</p>
     </div>
   </div>
 </template>
