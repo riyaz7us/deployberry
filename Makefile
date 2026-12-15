@@ -1,6 +1,8 @@
 .PHONY: build ui backend agent test dev-setup dev-check run run-agent run-ui clean
 
-GO_BUILD = CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -buildvcs=false
+# The version that GET /api/version reports: `make agent VERSION=1.4.0`, or the git tag by default
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+GO_BUILD = CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X github.com/riyaz7us/deployberry/internal/shared/version.Version=$(VERSION)" -buildvcs=false
 
 # The panel manages system services, so it has to run as root. For other users, `go run` compiles
 # as that user and starts only the result with sudo.

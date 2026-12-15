@@ -159,6 +159,19 @@ func endInstall(app *repository.Application, status string) {
 	statusChanges.Notify()
 }
 
+// installedApp is the "app" field of an install's answer, so that an orchestrator can find the app
+// it created without searching for it. Installs that fail after the app record exists send it too.
+func installedApp(app *repository.Application, containerApp *repository.ContainerApp) gin.H {
+	return gin.H{"app": gin.H{
+		"id":           app.ID,
+		"path":         app.Path,
+		"domain":       app.Domain,
+		"host_port":    containerApp.HostPort,
+		"project_name": containerApp.ProjectName,
+		"status":       app.Status,
+	}}
+}
+
 // installHandler handles deploying container applications
 func installHandler(c *gin.Context) {
 	slug := c.Param("slug")
@@ -287,7 +300,7 @@ func installHandler(c *gin.Context) {
 	statusChanges.Notify() // a new app
 	if err := db.Create(containerApp).Error; err != nil {
 		endInstall(app, StatusFailed)
-		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to save container metadata"))
+		errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to save container metadata"), installedApp(app, containerApp))
 		return
 	}
 
@@ -295,7 +308,7 @@ func installHandler(c *gin.Context) {
 	steps, err := RunLifecycle(m, m.ComposeTemplate, vars, inspection.PrimaryService, false)
 	if err != nil {
 		endInstall(app, StatusFailed)
-		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
+		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps}, installedApp(app, containerApp))
 		return
 	}
 
@@ -303,7 +316,8 @@ func installHandler(c *gin.Context) {
 		errs.Log("[status] "+app.Title+":", err)
 		endInstall(app, StatusUnknown) // the watcher replaces it once docker can be reached
 	}
-	response := gin.H{"success": true, "message": "Installed successfully", "steps": steps}
+	response := installedApp(app, containerApp)
+	response["success"], response["message"], response["steps"] = true, "Installed successfully", steps
 
 	// 9. Point the domain at the app. The app itself runs either way, so a problem here is a warning;
 	// the domain can be published again from the app's page.

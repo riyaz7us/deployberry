@@ -14,6 +14,7 @@ import (
 
 type Claims struct {
 	Username string `json:"username"`
+	Role     string `json:"role,omitempty"` // agentRole for an orchestrator's token
 	jwt.RegisteredClaims
 }
 
@@ -66,6 +67,20 @@ func authMiddleware() gin.HandlerFunc {
 			errs.Fail(c, http.StatusUnauthorized, "Invalid token")
 			c.Abort()
 			return
+		}
+
+		if claims.Role == agentRole {
+			addresses, err := whitelist()
+			if err != nil {
+				errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to read the IP whitelist"))
+				c.Abort()
+				return
+			}
+			if ip := clientIP(c.Request); !allowed(ip, addresses) {
+				errs.Fail(c, http.StatusForbidden, "The agent token is not accepted from "+ip.String()+": it is limited to the whitelisted IP")
+				c.Abort()
+				return
+			}
 		}
 
 		c.Set("username", claims.Username)
