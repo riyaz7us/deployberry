@@ -167,7 +167,7 @@ One stream of server-sent events for everything that changes by itself. Each eve
 | Topic | Data |
 |---|---|
 | `apps` | Status and containers of all applications |
-| `app:<id>` | One application, with the CPU and memory use of its running containers: `cpu_percent` (100 is one core), `memory` and `memory_limit` in bytes |
+| `app:<id>` | One application, with the CPU and memory use of its running containers: `cpu_percent` (100 is one core), `memory` and `memory_limit` in bytes. It is sent on every change, and every 3 seconds while containers run (the first CPU value after 1 second). An app that does not exist sends nothing |
 | `backups`, `backups:<app id>` | All backups, or those of one application, with their progress |
 | `server` | CPU, memory and disk use of the server (full panel only) |
 
@@ -302,8 +302,20 @@ Runs a command defined in the app's template inside its container.
   ```
 
 #### `GET /api/applications/:id/logs`
-Fetches the compose stack's logs.
-- **Query Parameter**: `?lines=100`
+Fetches the compose stack's logs: `{"success": true, "logs": "..."}`.
+- **Query Parameters**: `?lines=100` (all lines without it), `?service=web` for the logs of one compose service. A service that is not in the app's `docker-compose.yml` answers `400`.
+
+#### `GET /api/applications/:id/logs/stream`
+Follows a container app's logs as server-sent events (`docker compose logs -f --no-color`), starting with the last lines.
+- **Query Parameters**: `?tail=200` (lines to start with: 0 to 5000, 200 by default), `?service=web` for one compose service.
+- **Events**: one per line of output, without its newline; `: keep-alive` comments every 25 seconds in between. When `docker compose logs` exits by itself, because the app's containers stopped or were removed, one `end` event follows and the stream closes:
+  ```
+  data: {"line":"web-1  | 10.0.0.1 - GET / 200"}
+  data: {"end":true,"reason":"The app's containers stopped"}
+  ```
+  When the process fails, `reason` says why.
+- The `docker compose logs` process, and everything it started, is killed as soon as the client disconnects.
+- **Errors**: `400` for a bad `tail` or an app that is not a container app, `404` for an unknown app or service, `429` (`"Too many log streams for this app"`) when the app already has 3 open streams.
 
 #### `GET /api/applications/:id/files`
 Lists editable files. Container apps have none: their compose file and `.env` are rewritten on every update.

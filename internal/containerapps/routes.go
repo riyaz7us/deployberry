@@ -37,6 +37,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 		apps.POST("/:id/republish-webconfig", republishApplicationWebConfig)
 		apps.POST("/:id/command", runApplicationCommand)
 		apps.GET("/:id/logs", getApplicationLogs)
+		apps.GET("/:id/logs/stream", streamApplicationLogs)
 		apps.GET("/:id/files", listEditableFiles)
 	}
 }

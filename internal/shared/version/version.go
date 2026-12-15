@@ -11,4 +11,5 @@ var Version = "dev"
 // meaning; a new feature adds a string.
 var Features = []string{
 	"install-returns-app", // the install answers with the app it created, also when it fails after that
+	"logs-stream",         // GET /api/applications/:id/logs/stream, and ?service= on the logs
 }

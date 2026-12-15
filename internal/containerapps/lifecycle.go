@@ -180,11 +180,14 @@ func runContainerAppCommand(app *repository.Application, commandName string, com
 	return res.Output, nil
 }
 
-// containerAppLogs retrieves the logs of a container application
-func containerAppLogs(app *repository.Application, tailLines string) (string, error) {
+// containerAppLogs retrieves the logs of a container application, or of one of its services
+func containerAppLogs(app *repository.Application, tailLines, service string) (string, error) {
 	tail := ""
 	if n, err := strconv.Atoi(tailLines); err == nil && n > 0 {
 		tail = fmt.Sprintf(" --tail %d", n)
+	}
+	if service != "" {
+		tail += " " + shell.EscapeShellArg(service)
 	}
 	cmdStr := fmt.Sprintf("cd %s && %s logs%s", shell.EscapeShellArg(app.Path), GetComposeCmd(), tail)
 	res := shell.ExecuteCommand(cmdStr)

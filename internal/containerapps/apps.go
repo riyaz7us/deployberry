@@ -455,17 +455,24 @@ func runApplicationCommand(c *gin.Context) {
 	})
 }
 
-// getApplicationLogs returns the compose stack's logs
+// getApplicationLogs returns the compose stack's logs, or with ?service= those of one service
 func getApplicationLogs(c *gin.Context) {
 	app, ok := loadApp(c, true)
 	if !ok {
 		return
 	}
 
+	service := c.Query("service")
 	var output string
 	var err error
 	if app.InDocker() {
-		output, err = containerAppLogs(app, c.Query("lines"))
+		if !checkService(c, app, service, http.StatusBadRequest) {
+			return
+		}
+		output, err = containerAppLogs(app, c.Query("lines"), service)
+	} else if service != "" {
+		errs.Fail(c, http.StatusBadRequest, "Only container apps have services")
+		return
 	} else {
 		output, err = OtherApps.Logs(app, c.Query("lines"))
 	}
