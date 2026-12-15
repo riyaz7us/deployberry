@@ -89,8 +89,8 @@ func deploySavedSites() StepResult {
 	return res
 }
 
-// DeleteWebConfigInternal removes a domain's stored and deployed configuration and reloads Caddy.
-func DeleteWebConfigInternal(domain string) {
+// DeleteWebConfig removes a domain's stored and deployed configuration and reloads Caddy.
+func DeleteWebConfig(domain string) {
 	if !ValidDomain(domain) {
 		return
 	}

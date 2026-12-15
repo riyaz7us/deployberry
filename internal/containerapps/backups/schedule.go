@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/riyaz7us/deployberry/internal/containerapps"
 	"github.com/riyaz7us/deployberry/internal/shared/errs"
 	"github.com/riyaz7us/deployberry/internal/shared/repository"
 
@@ -103,13 +104,12 @@ func startScheduled(s *repository.BackupSchedule, now time.Time) error {
 	if busy(s.ApplicationID) {
 		return nil // it stays due until the running backup or restore is done
 	}
-	var app repository.Application
-	err := repository.GetDB().Where("id = ?", s.ApplicationID).First(&app).Error
+	app, err := repository.FindApp(s.ApplicationID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return errs.Wrap(repository.GetDB().Delete(s).Error, "Failed to delete the schedule of a deleted app")
 	}
 	if err != nil {
-		return errs.Wrap(err, "Failed to load the app")
+		return err
 	}
 	schedule, err := parseCron(s.Cron)
 	if err != nil {
@@ -121,7 +121,7 @@ func startScheduled(s *repository.BackupSchedule, now time.Time) error {
 	if err := repository.GetDB().Model(s).Updates(map[string]any{"last_run_at": now, "next_run_at": next}).Error; err != nil {
 		return errs.Wrap(err, "Failed to save the next run of the schedule")
 	}
-	_, err = queueBackup(app, triggerScheduled, s.StopApp)
+	_, err = queueBackup(*app, triggerScheduled, s.StopApp)
 	return err
 }
 
@@ -184,16 +184,12 @@ func findSchedule(appID uint) (*repository.BackupSchedule, error) {
 
 // loadContainerApp finds the app of a request, or responds with an error.
 func loadContainerApp(c *gin.Context) (*repository.Application, bool) {
-	var app repository.Application
-	if err := repository.GetDB().Where("id = ?", c.Param("id")).First(&app).Error; err != nil {
-		errs.Fail(c, http.StatusNotFound, "Application not found")
-		return nil, false
-	}
-	if app.Language != "docker" {
+	app, ok := containerapps.LoadApp(c)
+	if ok && !app.InDocker() {
 		errs.Fail(c, http.StatusBadRequest, "Only container apps can be backed up")
 		return nil, false
 	}
-	return &app, true
+	return app, ok
 }
 
 func getSchedule(c *gin.Context) {

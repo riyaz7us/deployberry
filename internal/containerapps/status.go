@@ -202,10 +202,12 @@ func installStatus(status string) bool {
 	return status == StatusInstalling || status == StatusFailed
 }
 
+// containerAppOf returns the Docker settings of an app, or empty ones when it has none.
 func containerAppOf(app *repository.Application) repository.ContainerApp {
-	var containerApp repository.ContainerApp
-	repository.GetDB().Where("application_id = ?", app.ID).Limit(1).Find(&containerApp)
-	return containerApp
+	if containerApp, err := repository.FindContainerApp(app.ID); err == nil {
+		return *containerApp
+	}
+	return repository.ContainerApp{}
 }
 
 // statusMu makes reading the containers and storing the result one step, so that an older result

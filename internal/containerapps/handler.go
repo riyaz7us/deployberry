@@ -20,8 +20,8 @@ type AppActionRequest struct {
 	AppPath string `json:"app_path" binding:"required"`
 }
 
-// ListRegistryHandler handles listing available container manifests
-func ListRegistryHandler(c *gin.Context) {
+// listRegistryHandler handles listing available container manifests
+func listRegistryHandler(c *gin.Context) {
 	index, err := FetchRegistryIndex()
 	if err != nil {
 		errs.Respond(c, http.StatusInternalServerError, err)
@@ -30,8 +30,8 @@ func ListRegistryHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "apps": index})
 }
 
-// GetRequirementsHandler details requirements and variables for container installs
-func GetRequirementsHandler(c *gin.Context) {
+// getRequirementsHandler details requirements and variables for container installs
+func getRequirementsHandler(c *gin.Context) {
 	slug := c.Param("slug")
 	var m *manifest.Manifest
 	var err error
@@ -60,19 +60,18 @@ func GetRequirementsHandler(c *gin.Context) {
 	})
 }
 
-// findAppByPath queries the application record by path or responds with 404
+// findAppByPath finds the application in a folder, or answers with an error.
 func findAppByPath(c *gin.Context, appPath string) (*repository.Application, bool) {
-	db := repository.GetDB()
-	var app repository.Application
-	if err := db.Where("path = ?", appPath).First(&app).Error; err != nil {
-		errs.Fail(c, http.StatusNotFound, "App not found")
+	app, err := repository.FindAppByPath(appPath)
+	if err != nil {
+		failLookup(c, err)
 		return nil, false
 	}
-	return &app, true
+	return app, true
 }
 
-// UpdateHandler triggers container update steps
-func UpdateHandler(c *gin.Context) {
+// updateHandler triggers container update steps
+func updateHandler(c *gin.Context) {
 	var req AppActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)
@@ -89,7 +88,7 @@ func UpdateHandler(c *gin.Context) {
 		return
 	}
 	defer unlock()
-	steps, err := UpdateContainerAppInternal(app)
+	steps, err := updateContainerApp(app)
 	refreshAfterAction(app)
 	if err != nil {
 		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"steps": steps})
@@ -99,8 +98,8 @@ func UpdateHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Updated successfully", "steps": steps})
 }
 
-// DeleteHandler stops containers and purges records
-func DeleteHandler(c *gin.Context) {
+// deleteHandler stops containers and purges records
+func deleteHandler(c *gin.Context) {
 	var req AppActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)
@@ -117,7 +116,7 @@ func DeleteHandler(c *gin.Context) {
 		return
 	}
 	defer unlock()
-	if err := DeleteContainerAppInternal(app, c.Query("keep_data") == "true"); err != nil {
+	if err := deleteContainerApp(app, c.Query("keep_data") == "true"); err != nil {
 		errs.Respond(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -125,8 +124,8 @@ func DeleteHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application deleted successfully"})
 }
 
-// CommandHandler runs commands inside the container
-func CommandHandler(c *gin.Context) {
+// commandHandler runs commands inside the container
+func commandHandler(c *gin.Context) {
 	var req CommandRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)
@@ -142,7 +141,7 @@ func CommandHandler(c *gin.Context) {
 		"ARGS": req.Args,
 	}
 
-	output, err := RunContainerAppCommandInternal(app, req.Command, argsMap)
+	output, err := runContainerAppCommand(app, req.Command, argsMap)
 	if err != nil {
 		errs.Respond(c, http.StatusInternalServerError, err, gin.H{"output": output})
 		return

@@ -90,7 +90,7 @@ ENV=dev go run ./cmd/deployberry-agent
 
 ## 🔌 API Documentation
 
-All API endpoints are prefixed with `/api` and require authorization (using the `AuthMiddleware`) unless specified as public.
+All API endpoints are prefixed with `/api` and require authorization (using the `authMiddleware`) unless specified as public.
 
 ### ⚠️ Errors
 
@@ -503,7 +503,7 @@ sudo deployberry register-agent \
             │ 4. Calls DeployBerry APIs using         │
             │    Authorization: Bearer <agent_token>  │
             │────────────────────────────────────────>│ 5. Validates via standard
-                                                      │    AuthMiddleware handler
+                                                      │    authMiddleware handler
 ```
 
 ---
@@ -537,6 +537,6 @@ GET /api/applications HTTP/1.1
 Host: <vps-ip>:7717
 Authorization: Bearer <agent_token>
 ```
-DeployBerry’s existing `AuthMiddleware` verifies the JWT signature and authorizes the request instantly without needing password re-authentication.
+DeployBerry’s existing `authMiddleware` verifies the JWT signature and authorizes the request instantly without needing password re-authentication.
 
 

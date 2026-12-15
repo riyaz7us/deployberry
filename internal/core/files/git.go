@@ -9,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ExecuteGitOperation handles various git operations for a given path
-func ExecuteGitOperation(c *gin.Context) {
+// executeGitOperation handles various git operations for a given path
+func executeGitOperation(c *gin.Context) {
 	var op files.GitOperation
 	if err := c.ShouldBindJSON(&op); err != nil {
 		errs.Respond(c, http.StatusBadRequest, err)
@@ -52,8 +52,8 @@ func ExecuteGitOperation(c *gin.Context) {
 	}
 }
 
-// GetGitStatus returns comprehensive git status for a path
-func GetGitStatus(c *gin.Context) {
+// getGitStatus returns comprehensive git status for a path
+func getGitStatus(c *gin.Context) {
 	path := c.Query("path")
 	if path == "" {
 		errs.Fail(c, http.StatusBadRequest, "Path is required")
@@ -69,8 +69,8 @@ func GetGitStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, status)
 }
 
-// GetSSHKey handles SSH key retrieval and generation
-func GetSSHKey(c *gin.Context) {
+// getSSHKey handles SSH key retrieval and generation
+func getSSHKey(c *gin.Context) {
 	result := files.GetOrGenerateSSHKey()
 
 	if result.Success {

@@ -19,10 +19,10 @@ func RegisterRoutes(r *gin.RouterGroup) {
 
 	webconfigs := r.Group("/webconfigs")
 	{
-		webconfigs.GET("", ListSites)
-		webconfigs.POST("", CreateSite)
-		webconfigs.POST("/:domain/deploy", DeploySite)
-		webconfigs.POST("/:domain/recreate", DeploySite)
-		webconfigs.DELETE("/:domain", DeleteSite)
+		webconfigs.GET("", listSites)
+		webconfigs.POST("", createSite)
+		webconfigs.POST("/:domain/deploy", deploySite)
+		webconfigs.POST("/:domain/recreate", deploySite)
+		webconfigs.DELETE("/:domain", deleteSite)
 	}
 }

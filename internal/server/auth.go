@@ -17,7 +17,7 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-func AuthMiddleware() gin.HandlerFunc {
+func authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Skip middleware for login route
 		if c.Request.URL.Path == "/api/login" || c.Request.URL.Path == "/login" {

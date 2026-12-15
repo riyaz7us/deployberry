@@ -32,7 +32,7 @@ func ListFiles(c *gin.Context) {
 	c.JSON(200, list)
 }
 
-func UploadFile(c *gin.Context) {
+func uploadFile(c *gin.Context) {
 	destination := c.PostForm("destination")
 	if destination == "" {
 		errs.Fail(c, 400, "Destination path is required")
@@ -152,7 +152,7 @@ func RenameFile(c *gin.Context) {
 	c.JSON(200, gin.H{"message": "File renamed successfully"})
 }
 
-func DownloadFile(c *gin.Context) {
+func downloadFile(c *gin.Context) {
 	var req struct {
 		Path string `json:"path"`
 	}

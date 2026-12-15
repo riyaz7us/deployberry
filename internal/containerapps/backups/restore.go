@@ -45,9 +45,9 @@ func queueRestore(b *repository.Backup, safetyBackup bool) {
 }
 
 func restoreLocked(ctx context.Context, b *repository.Backup, safetyBackup bool) (safety *repository.Backup, err error) {
-	var app repository.Application
-	if err := repository.GetDB().Where("id = ?", b.ApplicationID).First(&app).Error; err != nil {
-		return nil, errs.Wrap(err, "Failed to load the app")
+	app, err := repository.FindApp(b.ApplicationID)
+	if err != nil {
+		return nil, err
 	}
 	repo, snapshot, err := stored(b)
 	if err != nil {
@@ -55,7 +55,7 @@ func restoreLocked(ctx context.Context, b *repository.Backup, safetyBackup bool)
 	}
 	if safetyBackup {
 		progress.set(b.ID, "Backing up the current state")
-		if safety, err = newRecord(app, triggerBeforeRestore, false); err != nil {
+		if safety, err = newRecord(*app, triggerBeforeRestore, false); err != nil {
 			return nil, err
 		}
 		if err := create(ctx, safety); err != nil {
@@ -63,8 +63,8 @@ func restoreLocked(ctx context.Context, b *repository.Backup, safetyBackup bool)
 		}
 	}
 
-	err = restore(ctx, b, &app, repo, snapshot)
-	if refreshErr := containerapps.RefreshStatus(&app); refreshErr != nil {
+	err = restore(ctx, b, app, repo, snapshot)
+	if refreshErr := containerapps.RefreshStatus(app); refreshErr != nil {
 		errs.Log("[backup] "+app.Title+":", refreshErr)
 	}
 	return safety, err

@@ -160,9 +160,9 @@ func (j *journal) recover() {
 		j.cleanUp()
 		return
 	}
-	var app repository.Application
-	if err := repository.GetDB().Where("id = ?", j.AppID).First(&app).Error; err != nil {
-		errs.Log("[backup] The app in "+j.AppPath+" cannot be recovered:", errs.Wrap(err, "Failed to load the app"))
+	app, err := repository.FindApp(j.AppID)
+	if err != nil {
+		errs.Log("[backup] The app in "+j.AppPath+" cannot be recovered:", err)
 		return
 	}
 	for {
@@ -178,7 +178,6 @@ func (j *journal) recover() {
 	log.Printf("[backup] Recovering %s, because the panel was stopped during a backup or restore", app.Title)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	var err error
 	if j.Restore {
 		err = errors.Join(j.rollback(ctx), os.RemoveAll(j.AppPath+restoringSuffix))
 	} else if err = compose(ctx, j.AppPath, append([]string{"start"}, j.Start...)...); err == nil {
@@ -187,5 +186,5 @@ func (j *journal) recover() {
 	if err != nil {
 		errs.Log("[backup] Failed to recover "+app.Title+":", err)
 	}
-	_ = containerapps.RefreshStatus(&app)
+	_ = containerapps.RefreshStatus(app)
 }

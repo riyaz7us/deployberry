@@ -668,15 +668,11 @@ const toggleAppStatus = async () => {
 	try {
 		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/${action}`)
 		
-		if (response.data.success) {
-			application.value.status = response.data.status
-			snackbar.add({
-				type: "success",
-				text: action === 'start' ? 'Application started' : 'Application stopped'
-			})
-		} else {
-			throw new Error(response.data.message || `Failed to ${action} application`)
-		}
+		application.value.status = response.data.status
+		snackbar.add({
+			type: "success",
+			text: action === 'start' ? 'Application started' : 'Application stopped'
+		})
 	} catch (error) {
 		console.error(`Failed to ${action} application:`, error)
 		snackbar.add({
@@ -695,15 +691,11 @@ const restartApp = async () => {
 	try {
 		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/restart`)
 		
-		if (response.data.success) {
-			application.value.status = response.data.status
-			snackbar.add({
-				type: "success",
-				text: "Application restarted successfully"
-			})
-		} else {
-			throw new Error(response.data.message || "Failed to restart application")
-		}
+		application.value.status = response.data.status
+		snackbar.add({
+			type: "success",
+			text: "Application restarted successfully"
+		})
 	} catch (error) {
 		console.error('Failed to restart application:', error)
 		snackbar.add({
@@ -722,17 +714,13 @@ const updateApp = async () => {
 	try {
 		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/update`)
 		
-		if (response.data.success) {
-			application.value.status = response.data.status
-			snackbar.add({
-				type: "success",
-				text: "Application updated successfully"
-			})
-			if (response.data.warning) {
-				snackbar.add({ type: "warning", text: response.data.warning })
-			}
-		} else {
-			throw new Error(response.data.message || "Failed to update application")
+		application.value.status = response.data.status
+		snackbar.add({
+			type: "success",
+			text: "Application updated successfully"
+		})
+		if (response.data.warning) {
+			snackbar.add({ type: "warning", text: response.data.warning })
 		}
 	} catch (error) {
 		console.error('Failed to update application:', error)
@@ -752,19 +740,15 @@ const republishWebConfig = async () => {
 	try {
 		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/republish-webconfig`)
 		
-		if (response.data.success) {
-			snackbar.add({
-				type: "success",
-				text: response.data.message || "Web configuration republished and reloaded successfully"
-			})
-		} else {
-			throw new Error(response.data.message || response.data.error || "Failed to republish web configuration")
-		}
+		snackbar.add({
+			type: "success",
+			text: response.data.message || "Web configuration republished and reloaded successfully"
+		})
 	} catch (error) {
 		console.error('Failed to republish web configuration:', error)
 		snackbar.add({
 			type: "error",
-			text: error.data?.error || error.message || "Failed to republish web configuration"
+			text: useNuxtApp().$api.getError(error).error
 		})
 	} finally {
 		webConfigLoading.value = false
@@ -779,20 +763,16 @@ const deleteApplication = async () => {
 		const params = deleteKeepData.value ? { keep_data: 'true' } : {}
 		const response = await useNuxtApp().$api.delete(`/applications/${application.value.id}`, { params })
 		
-		if (response.data.success) {
-			snackbar.add({
-				type: "success",
-				text: response.data.message || "Application deleted successfully"
-			})
-			navigateTo('/applications')
-		} else {
-			throw new Error(response.data.message || "Failed to delete application")
-		}
+		snackbar.add({
+			type: "success",
+			text: response.data.message || "Application deleted successfully"
+		})
+		navigateTo('/applications')
 	} catch (error) {
 		console.error('Failed to delete application:', error)
 		snackbar.add({
 			type: "error",
-			text: error.data?.error || error.message || "Failed to delete application"
+			text: useNuxtApp().$api.getError(error).error
 		})
 	} finally {
 		deleteLoading.value = false
@@ -846,12 +826,10 @@ const runCommandExecution = async () => {
 		const response = await useNuxtApp().$api.post(`/applications/${application.value.id}/command`, payload)
 		commandResult.value = response.data
 
-		if (response.data.success) {
-			snackbar.add({
-				type: "success",
-				text: response.data.message || `Command "${currentCommand.value.label}" executed successfully`
-			})
-		}
+		snackbar.add({
+			type: "success",
+			text: response.data.message || `Command "${currentCommand.value.label}" executed successfully`
+		})
 	} catch (error) {
 		console.error('Failed to execute command:', error)
 		commandResult.value = error.data || { error: error.message || 'Failed to execute command' }

@@ -45,11 +45,11 @@ func New() (*gin.Engine, *gin.RouterGroup) {
 	}))
 
 	// Every binary requires a login: the API runs as root and can start any container.
-	r.POST("/api/login", Login)
+	r.POST("/api/login", loginHandler)
 	api := r.Group("/api")
-	api.Use(AuthMiddleware())
-	api.GET("/logged-in", LoggedIn)
-	api.GET("/stream", Stream)
+	api.Use(authMiddleware())
+	api.GET("/logged-in", loggedIn)
+	api.GET("/stream", streamHandler)
 
 	// Binaries that serve the UI replace this fallback
 	r.NoRoute(func(c *gin.Context) {

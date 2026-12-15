@@ -10,33 +10,33 @@ func RegisterRoutes(r *gin.RouterGroup) {
 
 	registry := r.Group("/containerapps")
 	{
-		registry.GET("/registry", ListRegistryHandler)
-		registry.GET("/registry/:slug/requirements", GetRequirementsHandler)
-		registry.POST("/inspect-git", InspectGitHandler)
-		registry.POST("/registry/:slug/install", InstallHandler)
-		registry.POST("/registry/:slug/update", UpdateHandler)
-		registry.POST("/registry/:slug/command", CommandHandler)
-		registry.DELETE("/registry/:slug/delete", DeleteHandler)
+		registry.GET("/registry", listRegistryHandler)
+		registry.GET("/registry/:slug/requirements", getRequirementsHandler)
+		registry.POST("/inspect-git", inspectGitHandler)
+		registry.POST("/registry/:slug/install", installHandler)
+		registry.POST("/registry/:slug/update", updateHandler)
+		registry.POST("/registry/:slug/command", commandHandler)
+		registry.DELETE("/registry/:slug/delete", deleteHandler)
 	}
 
 	// Installed apps, by ID
 	apps := r.Group("/applications")
 	{
-		apps.GET("", ListApplications)
-		apps.GET("/:id", GetApplication)
-		apps.GET("/:id/status", GetApplicationStatus)
-		apps.GET("/:id/config", GetApplicationConfig)
-		apps.PUT("/:id/config", UpdateApplication)
+		apps.GET("", listApplications)
+		apps.GET("/:id", getApplication)
+		apps.GET("/:id/status", getApplicationStatus)
+		apps.GET("/:id/config", getApplicationConfig)
+		apps.PUT("/:id/config", updateApplication)
 
-		apps.POST("/:id/start", ExecuteApplicationCommand("start"))
-		apps.POST("/:id/stop", ExecuteApplicationCommand("stop"))
-		apps.POST("/:id/restart", ExecuteApplicationCommand("restart"))
-		apps.DELETE("/:id", DeleteApplication)
+		apps.POST("/:id/start", executeApplicationCommand("start"))
+		apps.POST("/:id/stop", executeApplicationCommand("stop"))
+		apps.POST("/:id/restart", executeApplicationCommand("restart"))
+		apps.DELETE("/:id", deleteApplication)
 
-		apps.POST("/:id/update", UpdateApplicationManifest)
-		apps.POST("/:id/republish-webconfig", RepublishApplicationWebConfig)
-		apps.POST("/:id/command", RunApplicationCommand)
-		apps.GET("/:id/logs", GetApplicationLogs)
-		apps.GET("/:id/files", ListEditableFiles)
+		apps.POST("/:id/update", updateApplicationManifest)
+		apps.POST("/:id/republish-webconfig", republishApplicationWebConfig)
+		apps.POST("/:id/command", runApplicationCommand)
+		apps.GET("/:id/logs", getApplicationLogs)
+		apps.GET("/:id/files", listEditableFiles)
 	}
 }
