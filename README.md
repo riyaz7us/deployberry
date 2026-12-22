@@ -50,6 +50,7 @@ Once installed, you can use the `deployberry` CLI command in your terminal to ma
 | `install-caddy` | Manually installs the Caddy webserver proxy via the panel API logic. | `sudo deployberry install-caddy` |
 | `register` | Registers a new panel administrator account. | `sudo deployberry register admin mypassword` |
 | `register-agent` | Registers DeployBerry as a managed hosting agent with an Orchestrator. | `sudo deployberry register-agent --hook-endpoint=https://api.provider.com/v1/agent/register --temp-key=KEY` |
+| `revoke-agent` | Cancels the Orchestrator's token and connection until `register-agent` is run again. | `sudo deployberry revoke-agent` |
 | `status` | Checks if the background panel service is active. | `deployberry status` |
 | `start` / `stop` / `restart` | Restarts, starts, or stops the panel daemon. | `sudo deployberry restart` |
 | `logs` | Streams the real-time runtime log output of the panel. | `deployberry logs` |

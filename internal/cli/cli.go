@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,9 +52,11 @@ func Run(command string) {
 		runRegister()
 	case "register-agent", "register_agent":
 		runRegisterAgent()
+	case "revoke-agent", "revoke_agent":
+		runRevokeAgent()
 	default:
 		fmt.Printf("Unknown command: %s\n", command)
-		fmt.Println("Available commands: install, install-caddy, uninstall, start, stop, restart, status, logs, exec, register, register-agent")
+		fmt.Println("Available commands: install, install-caddy, uninstall, start, stop, restart, status, logs, exec, register, register-agent, revoke-agent")
 	}
 }
 
@@ -175,11 +178,12 @@ func runRegisterAgent() {
 		}
 	}
 
+	issuedAt := time.Now().Unix()
 	claims := jwt.MapClaims{
 		"username": "orchestrator",
 		"role":     "agent",
 		"exp":      time.Now().AddDate(10, 0, 0).Unix(),
-		"iat":      time.Now().Unix(),
+		"iat":      issuedAt,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	agentToken, err := token.SignedString([]byte(jwtSecret))
@@ -224,16 +228,37 @@ func runRegisterAgent() {
 
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		fmt.Println("✅ Successfully registered with orchestrator!")
-		db.Save(&repository.Config{Key: "orchestrator_connected", Value: "true"})
-		db.Save(&repository.Config{Key: "hook_endpoint", Value: *hookEndpoint})
+		repository.SetConfig(db, "orchestrator_connected", "true")
+		repository.SetConfig(db, "hook_endpoint", *hookEndpoint)
 		saveLink(db, respBody, agentToken)
+		// Only now that the orchestrator holds the new token are the earlier ones cancelled
+		repository.SetConfig(db, repository.AgentTokensSinceKey, strconv.FormatInt(issuedAt, 10))
 		if *whitelistIP != "" {
-			db.Save(&repository.Config{Key: "whitelist_ip", Value: *whitelistIP})
+			repository.SetConfig(db, "whitelist_ip", *whitelistIP)
 			fmt.Printf("Whitelisted Orchestrator IP: %s\n", *whitelistIP)
 		}
 	} else {
 		fmt.Printf("❌ Orchestrator registration failed (HTTP %d): %s\n", resp.StatusCode, string(respBody))
 	}
+}
+
+// runRevokeAgent cancels every orchestrator token, so that no orchestrator can control this server
+// until register-agent is run again.
+func runRevokeAgent() {
+	if err := repository.InitDatabase(); err != nil {
+		fmt.Println("Error initializing database:", err)
+		return
+	}
+	db := repository.GetDB()
+	// A second ahead, so that a token issued in this same second is cancelled too
+	since := strconv.FormatInt(time.Now().Unix()+1, 10)
+	if err := repository.SetConfig(db, repository.AgentTokensSinceKey, since); err != nil {
+		fmt.Println("Error revoking the agent token:", err)
+		return
+	}
+	db.Where("key IN ?", []string{"link_url", "link_token"}).Delete(&repository.Config{})
+	fmt.Println("The orchestrator's token is revoked. Restarting the service to close its connection.")
+	runServiceCmd("restart")
 }
 
 // saveLink stores where the service should dial the orchestrator, when the orchestrator offers a link.
@@ -246,8 +271,8 @@ func saveLink(db *gorm.DB, response []byte, agentToken string) {
 		db.Where("key IN ?", []string{"link_url", "link_token"}).Delete(&repository.Config{})
 		return
 	}
-	db.Save(&repository.Config{Key: "link_token", Value: agentToken})
-	db.Save(&repository.Config{Key: "link_url", Value: reply.LinkURL})
+	repository.SetConfig(db, "link_token", agentToken)
+	repository.SetConfig(db, "link_url", reply.LinkURL)
 	fmt.Println("The service will connect to the orchestrator at", reply.LinkURL)
 }
 

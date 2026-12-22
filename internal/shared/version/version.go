@@ -18,4 +18,5 @@ var Features = []string{
 	"update-steps-on-failure", // a failed update answers with its steps
 	"config-patch",            // GET /applications/:id/config has fields and applied; PATCH changes and applies
 	"domain-change",           // PUT /applications/:id/domain
+	"firewall-safe",         // enabling the firewall keeps SSH, web, containers and pods reachable
 }

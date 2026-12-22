@@ -266,3 +266,11 @@ func InitDatabase() error {
 	}
 	return nil
 }
+
+// AgentTokensSinceKey holds the Unix time from which orchestrator tokens are accepted.
+const AgentTokensSinceKey = "agent_tokens_since"
+
+// SetConfig creates or replaces one setting. Save alone only inserts, and Key is unique.
+func SetConfig(db *gorm.DB, key, value string) error {
+	return db.Where("key = ?", key).Assign(Config{Value: value}).FirstOrCreate(&Config{Key: key}).Error
+}

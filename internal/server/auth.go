@@ -76,6 +76,17 @@ func authMiddleware() gin.HandlerFunc {
 		}
 
 		if claims.Role == agentRole {
+			old, err := revoked(claims.IssuedAt)
+			if err != nil {
+				errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to check the agent token"))
+				c.Abort()
+				return
+			}
+			if old {
+				errs.Fail(c, http.StatusUnauthorized, "This agent token has been revoked")
+				c.Abort()
+				return
+			}
 			addresses, err := whitelist()
 			if err != nil {
 				errs.Respond(c, http.StatusInternalServerError, errs.Wrap(err, "Failed to read the IP whitelist"))

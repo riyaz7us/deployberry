@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,6 +16,14 @@ import (
 func respondOK(c *gin.Context, data gin.H) {
 	data["success"] = true
 	c.JSON(http.StatusOK, data)
+}
+
+// statusOf is 400 for a change that is refused, rather than one that failed
+func statusOf(err error) int {
+	if errors.Is(err, firewall.ErrProtected) {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
 }
 
 // GetStatus returns the active firewall status
@@ -94,7 +103,7 @@ func AddRule(c *gin.Context) {
 	}
 
 	if err := firewall.AddRule(req); err != nil {
-		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to add the rule: %w", err))
+		errs.Respond(c, statusOf(err), fmt.Errorf("Failed to add the rule: %w", err))
 		return
 	}
 
@@ -110,7 +119,7 @@ func DeleteRule(c *gin.Context) {
 	}
 
 	if err := firewall.DeleteRule(req); err != nil {
-		errs.Respond(c, http.StatusInternalServerError, fmt.Errorf("Failed to delete the rule: %w", err))
+		errs.Respond(c, statusOf(err), fmt.Errorf("Failed to delete the rule: %w", err))
 		return
 	}
 

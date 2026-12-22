@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -45,6 +46,30 @@ func testEngine(t *testing.T, whitelistIP string) *gin.Engine {
 	api.GET("/logged-in", loggedIn)
 	api.GET("/version", versionHandler)
 	return r
+}
+
+func TestRevokedAgentToken(t *testing.T) {
+	r := testEngine(t, "")
+	old, user := token(t, agentRole), token(t, "") // neither has an "iat", like a token from before it mattered
+	since := time.Now().Unix()
+	// Twice: a later registration must replace the earlier time
+	for _, value := range []string{"1", strconv.FormatInt(since, 10)} {
+		if err := repository.SetConfig(repository.GetDB(), repository.AgentTokensSinceKey, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"username": "orchestrator", "role": agentRole, "iat": since, "exp": since + 3600,
+	}).SignedString([]byte(testSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for bearer, want := range map[string]int{old: http.StatusUnauthorized, fresh: http.StatusOK, user: http.StatusOK} {
+		if w := get(r, "/api/logged-in", bearer, "198.51.100.1:5000", ""); w.Code != want {
+			t.Errorf("status %d, want %d (%s)", w.Code, want, w.Body)
+		}
+	}
 }
 
 // token signs claims like register-agent (role "agent") or the login (no role) do.

@@ -3,6 +3,7 @@ package firewall
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -104,6 +105,9 @@ func isCommandAvailable(cmd string) bool {
 	return err == nil
 }
 
+// run is runCmd, replaced in tests
+var run = runCmd
+
 func runCmd(cmd string, args ...string) (string, error) {
 	c := exec.Command(cmd, args...)
 	var out bytes.Buffer
@@ -145,9 +149,32 @@ func (d *UFWDriver) GetStatus() (FirewallStatus, error) {
 	}, nil
 }
 
+// Enable turns ufw on without cutting anything off: what keeps the server, its containers and its
+// pods working is allowed first, and if any of that fails the firewall stays off.
 func (d *UFWDriver) Enable() error {
-	_, err := runCmd("ufw", "--force", "enable")
-	return err
+	var commands [][]string
+	allow := func(port, comment string) {
+		commands = append(commands, []string{"allow", port, "comment", comment})
+	}
+	for _, port := range sshPorts() {
+		allow(port+"/tcp", "SSH")
+	}
+	allow("80/tcp", "Web")
+	allow("443/tcp", "Web")
+	allow("443/udp", "Web")
+	allow(agentPort+"/tcp", "DeployBerry")
+	for _, network := range containerNetworks {
+		commands = append(commands, []string{"allow", "from", network, "comment", "Containers and pods"})
+	}
+	// ufw drops forwarded traffic by default, which would cut pods off from each other and the internet
+	commands = append(commands, []string{"default", "allow", "routed"}, []string{"--force", "enable"})
+
+	for _, args := range commands {
+		if _, err := run("ufw", args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *UFWDriver) Disable() error {
@@ -156,7 +183,7 @@ func (d *UFWDriver) Disable() error {
 }
 
 func (d *UFWDriver) ListRules() ([]Rule, error) {
-	out, err := runCmd("ufw", "status", "numbered")
+	out, err := run("ufw", "status", "numbered")
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +193,11 @@ func (d *UFWDriver) ListRules() ([]Rule, error) {
 
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		matches := reUFWRule.FindStringSubmatch(line)
+		comment := ""
+		if at := strings.Index(line, " # "); at >= 0 {
+			line, comment = strings.TrimSpace(line[:at]), strings.TrimSpace(line[at+3:])
+		}
+		matches := reUFWRule.FindStringSubmatch(strings.ReplaceAll(line, " (v6)", ""))
 		if len(matches) >= 5 {
 			numStr := matches[1]
 			portProto := strings.TrimSpace(matches[2])
@@ -204,6 +235,7 @@ func (d *UFWDriver) ListRules() ([]Rule, error) {
 				Direction: direction,
 				Action:    action,
 				Source:    sourceDest,
+				Comment:   comment,
 			})
 		}
 	}
@@ -379,17 +411,27 @@ func (d *NftablesDriver) GetStatus() (FirewallStatus, error) {
 	}, nil
 }
 
+// The rules live in a table of their own, so that Docker's and Kubernetes' rules are never touched
+const nftTable = "deployberry"
+
 func (d *NftablesDriver) Enable() error {
-	if _, err := runCmd("nft", "add", "table", "inet", "filter"); err != nil {
+	if _, err := run("nft", "add", "table", "inet", nftTable); err != nil {
 		return err
 	}
-	runCmd("nft", "add", "chain", "inet", "filter", "input", "{ type filter hook input priority 0; policy accept; }")
-	runCmd("nft", "add", "chain", "inet", "filter", "output", "{ type filter hook output priority 0; policy accept; }")
+	for _, chain := range []string{"input", "output"} {
+		if _, err := run("nft", "add", "chain", "inet", nftTable, chain,
+			"{ type filter hook "+chain+" priority 0; policy accept; }"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func (d *NftablesDriver) Disable() error {
-	_, err := runCmd("nft", "flush", "ruleset")
+	if _, err := run("nft", "list", "table", "inet", nftTable); err != nil {
+		return nil // never enabled
+	}
+	_, err := run("nft", "delete", "table", "inet", nftTable)
 	return err
 }
 
@@ -410,7 +452,7 @@ func (d *NftablesDriver) ListRules() ([]Rule, error) {
 
 	var rules []Rule
 	for _, item := range parsed.Nftables {
-		if ruleObj, ok := item["rule"].(map[string]interface{}); ok {
+		if ruleObj, ok := item["rule"].(map[string]interface{}); ok && ruleObj["table"] == nftTable {
 			handleVal, _ := ruleObj["handle"].(float64)
 			chainVal, _ := ruleObj["chain"].(string)
 			commentVal, _ := ruleObj["comment"].(string)
@@ -469,7 +511,7 @@ func (d *NftablesDriver) AddRule(rule Rule) error {
 		proto = "tcp"
 	}
 
-	args := []string{"add", "rule", "inet", "filter", chain, proto, "dport", rule.Port, action}
+	args := []string{"add", "rule", "inet", nftTable, chain, proto, "dport", rule.Port, action}
 	if rule.Comment != "" {
 		args = append(args, "comment", rule.Comment)
 	}
@@ -488,8 +530,57 @@ func (d *NftablesDriver) DeleteRule(rule Rule) error {
 		chain = "output"
 	}
 
-	_, err := runCmd("nft", "delete", "rule", "inet", "filter", chain, "handle", rule.ID)
+	_, err := run("nft", "delete", "rule", "inet", nftTable, chain, "handle", rule.ID)
 	return err
+}
+
+// -----------------------------------------------------------------------------
+// Protection against locking yourself out
+// -----------------------------------------------------------------------------
+
+// agentPort is where DeployBerry itself is served
+const agentPort = "7717"
+
+// containerNetworks are Docker's default address pool and k3s' pod and service networks
+var containerNetworks = []string{"172.16.0.0/12", "10.42.0.0/16", "10.43.0.0/16"}
+
+// ErrProtected is returned for a change that would cut off access to the server
+var ErrProtected = errors.New("Not allowed")
+
+// sshPorts are the ports sshd listens on, or 22 if it cannot be asked
+func sshPorts() []string {
+	var ports []string
+	out, _ := run("sshd", "-T")
+	for _, line := range strings.Split(out, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "port" {
+			ports = append(ports, fields[1])
+		}
+	}
+	if len(ports) == 0 {
+		return []string{"22"}
+	}
+	return ports
+}
+
+func anySource(source string) bool {
+	return source == "" || source == "any" || source == "Anywhere" || source == "0.0.0.0/0"
+}
+
+// protectedPort returns the SSH or DeployBerry port that spec ("22", "20:30", "any") covers, if any
+func protectedPort(spec string) string {
+	low, high, isRange := strings.Cut(spec, ":")
+	if !isRange {
+		high = low
+	}
+	from, errFrom := strconv.Atoi(low)
+	to, errTo := strconv.Atoi(high)
+	for _, port := range append(sshPorts(), agentPort) {
+		number, _ := strconv.Atoi(port)
+		if spec == "any" || (errFrom == nil && errTo == nil && number >= from && number <= to) {
+			return port
+		}
+	}
+	return ""
 }
 
 // -----------------------------------------------------------------------------
@@ -570,6 +661,11 @@ func GetRulesByDirection(dir RuleDirection) ([]Rule, error) {
 }
 
 func AddRule(rule Rule) error {
+	if rule.Action == ActionDeny && rule.Direction != DirectionOut && anySource(rule.Source) {
+		if port := protectedPort(rule.Port); port != "" {
+			return fmt.Errorf("%w: blocking port %s for everyone would lock you out", ErrProtected, port)
+		}
+	}
 	return failed(GetDriver().AddRule(rule), "Failed to add the firewall rule")
 }
 
@@ -594,5 +690,21 @@ func BlockPort(port string, proto Protocol, dir RuleDirection, comment string) e
 }
 
 func DeleteRule(rule Rule) error {
+	if rule.ID != "" {
+		rules, err := GetDriver().ListRules()
+		if err != nil {
+			return failed(err, "Failed to delete the firewall rule")
+		}
+		for _, existing := range rules {
+			if existing.ID == rule.ID {
+				rule = existing
+			}
+		}
+	}
+	if rule.Action != ActionDeny && rule.Direction != DirectionOut && rule.Port != "Anywhere" {
+		if port := protectedPort(rule.Port); port != "" {
+			return fmt.Errorf("%w: port %s is how this server is reached", ErrProtected, port)
+		}
+	}
 	return failed(GetDriver().DeleteRule(rule), "Failed to delete the firewall rule")
 }
