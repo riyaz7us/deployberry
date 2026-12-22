@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -66,5 +67,6 @@ func Run(r *gin.Engine) {
 	if port == "" {
 		port = ":7717"
 	}
+	go runLink(context.Background(), r)
 	log.Fatal(r.Run(port))
 }

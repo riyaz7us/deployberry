@@ -23,6 +23,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Run executes a CLI command such as "install", "register" or "register-agent".
@@ -225,6 +226,7 @@ func runRegisterAgent() {
 		fmt.Println("✅ Successfully registered with orchestrator!")
 		db.Save(&repository.Config{Key: "orchestrator_connected", Value: "true"})
 		db.Save(&repository.Config{Key: "hook_endpoint", Value: *hookEndpoint})
+		saveLink(db, respBody, agentToken)
 		if *whitelistIP != "" {
 			db.Save(&repository.Config{Key: "whitelist_ip", Value: *whitelistIP})
 			fmt.Printf("Whitelisted Orchestrator IP: %s\n", *whitelistIP)
@@ -232,6 +234,21 @@ func runRegisterAgent() {
 	} else {
 		fmt.Printf("❌ Orchestrator registration failed (HTTP %d): %s\n", resp.StatusCode, string(respBody))
 	}
+}
+
+// saveLink stores where the service should dial the orchestrator, when the orchestrator offers a link.
+func saveLink(db *gorm.DB, response []byte, agentToken string) {
+	var reply struct {
+		LinkURL string `json:"link_url"`
+	}
+	_ = json.Unmarshal(response, &reply)
+	if reply.LinkURL == "" {
+		db.Where("key IN ?", []string{"link_url", "link_token"}).Delete(&repository.Config{})
+		return
+	}
+	db.Save(&repository.Config{Key: "link_token", Value: agentToken})
+	db.Save(&repository.Config{Key: "link_url", Value: reply.LinkURL})
+	fmt.Println("The service will connect to the orchestrator at", reply.LinkURL)
 }
 
 func runInstall() {

@@ -26,6 +26,12 @@ func authMiddleware() gin.HandlerFunc {
 			return
 		}
 
+		if fromPanel(c.Request) {
+			c.Set("username", "orchestrator")
+			c.Next()
+			return
+		}
+
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
 			errs.Fail(c, http.StatusUnauthorized, "Authorization header is required")
